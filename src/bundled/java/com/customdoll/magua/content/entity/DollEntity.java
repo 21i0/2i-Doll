@@ -31,22 +31,27 @@ public final class DollEntity extends PathfinderMob {
   goalSelector.addGoal(1,new Goal() {
    { setFlags(java.util.EnumSet.of(Goal.Flag.MOVE,Goal.Flag.LOOK)); }
    private Player target() { return owner==null?null:level().getPlayerByUUID(owner); }
-   @Override public boolean canUse() { var p=target();return p!=null&&p.isAlive()&&!p.isSpectator()&&getPoseAction()!=ACTION_PATTED&&distanceToSqr(p)>100; }
-   @Override public boolean canContinueToUse() { var p=target();return p!=null&&p.isAlive()&&!p.isSpectator()&&getPoseAction()!=ACTION_PATTED&&distanceToSqr(p)>16; }
+   @Override public boolean canUse() { var p=target();return p!=null&&p.isAlive()&&!p.isSpectator()&&!isSeasidePerforming()&&getPoseAction()!=ACTION_PATTED&&distanceToSqr(p)>100; }
+   @Override public boolean canContinueToUse() { var p=target();return p!=null&&p.isAlive()&&!p.isSpectator()&&!isSeasidePerforming()&&getPoseAction()!=ACTION_PATTED&&distanceToSqr(p)>16; }
    @Override public void tick() { var p=target();if(p!=null) { getLookControl().setLookAt(p,30,30);if(tickCount%10==0)getNavigation().moveTo(p,1.2); } }
    @Override public void stop() { getNavigation().stop(); }
   });
-  goalSelector.addGoal(3,new RandomLookAroundGoal(this));
+  goalSelector.addGoal(3,new RandomLookAroundGoal(this) {
+   @Override public boolean canUse() { return !isSeasidePerforming()&&super.canUse(); }
+   @Override public boolean canContinueToUse() { return !isSeasidePerforming()&&super.canContinueToUse(); }
+  });
  }
  public void initialize(UUID id,ItemStack stack) { owner=id;stored=stack.copyWithCount(1); addTag(DollUmbrellaProtocol.ENTITY_TAG); }
  public UUID ownerId() { return owner; }
  public ItemStack storedCopy() { return stored.copy(); }
+ public boolean hasStoredDoll() { return !stored.isEmpty(); }
+ public boolean isSeasidePerforming() { return com.customdoll.magua.content.DollSeaside.isPerforming(this); }
  public boolean isSharedUmbrella() { return sharedUmbrella; }
  public void setSharedUmbrella(boolean value) { sharedUmbrella = value; }
  public int getPoseAction() { return entityData.get(ACTION); }
  public float getPoseActionProgress(float partial) { return net.minecraft.util.Mth.clamp((30-entityData.get(ACTION_TICKS)+partial)/30F,0,1); }
  public boolean pat(Player player) {
-  if(level().isClientSide||!isAlive()||reclaimed||owner==null||player.isSpectator()||!player.isAlive()||player.level()!=level()||distanceToSqr(player)>36||entityData.get(ACTION_TICKS)>0)return false;
+  if(level().isClientSide||!isAlive()||reclaimed||owner==null||player.isSpectator()||!player.isAlive()||player.level()!=level()||distanceToSqr(player)>36||isSeasidePerforming()||entityData.get(ACTION_TICKS)>0)return false;
   entityData.set(ACTION,ACTION_PATTED);entityData.set(ACTION_TICKS,30);getNavigation().stop();
   playSound(ModEntities.PAT.get(),.65F,.95F+random.nextFloat()*.10F);return true;
  }
@@ -69,9 +74,10 @@ public final class DollEntity extends PathfinderMob {
   super.tick();
   if(!level().isClientSide) {
    if (tickCount % 10 == 0) sharedUmbrella = DollUmbrellaProtocol.sample(level(), DollUmbrellaProtocol.entity(this)).shared();
+   if(isSeasidePerforming()) getNavigation().stop();
    int left=entityData.get(ACTION_TICKS);
    if(left>0) {entityData.set(ACTION_TICKS,left-1);if(left==1)entityData.set(ACTION,0);}
-   else if(tickCount%200==0) {entityData.set(ACTION,random.nextBoolean()?ACTION_GREETING:ACTION_CURIOUS);entityData.set(ACTION_TICKS,30);}
+   else if(tickCount%200==0&&!isSeasidePerforming()) {entityData.set(ACTION,random.nextBoolean()?ACTION_GREETING:ACTION_CURIOUS);entityData.set(ACTION_TICKS,30);}
   }
  }
  @Override public boolean hurt(net.minecraft.world.damagesource.DamageSource source,float amount) { return false; }
@@ -91,3 +97,5 @@ public final class DollEntity extends PathfinderMob {
   sharedUmbrella=tag.getBoolean("SharedUmbrella");
  }
 }
+
+

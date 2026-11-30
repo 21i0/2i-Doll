@@ -2,6 +2,7 @@ package com.twoi.combatdoll.entity;
 
 import com.twoi.combatdoll.TwoICombatDollMod;
 import com.twoi.combatdoll.combat.*;
+import com.twoi.combatdoll.compat.RetiredCompanionData;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.*;
@@ -73,7 +74,8 @@ public final class CangshengAxolotlEntity extends PathfinderMob implements DollC
     @Override public ItemStack getPickResult(){return ItemStack.EMPTY;}
     public static CangshengAxolotlEntity deploy(ServerPlayer owner,ItemStack source,Vec3 position,LivingEntity rider){
         if(owner.isSpectator()||!owner.isAlive()||source.isEmpty()||!source.is(TwoICombatDollMod.AXOLOTL.get()))return null;
-        if(rider!=null&&(!(rider instanceof DollCombatAccess access)||access.combatKind()!=WeaponKind.AXOLOTL||!owner.getUUID().equals(access.combatOwner())||rider.isPassenger()))return null;
+        if(rider!=null&&(!(rider instanceof DollCombatAccess access)||access.combatKind()!=WeaponKind.AXOLOTL
+                ||access.combatEquipmentPaused()||!owner.getUUID().equals(access.combatOwner())||rider.isPassenger()))return null;
         ServerLevel level=(ServerLevel)owner.level();var pet=TwoICombatDollMod.AXOLOTL_ENTITY.get().create(level);if(pet==null)return null;
         if(!AxolotlLeaseData.get(owner.getServer()).acquire(source,owner.getUUID(),pet.getUUID()))return null;
         pet.entityData.set(OWNER,Optional.of(owner.getUUID()));pet.entityData.set(MOUNT,rider!=null);
@@ -122,6 +124,13 @@ public final class CangshengAxolotlEntity extends PathfinderMob implements DollC
         }
         if(retired)return;
         if(!AxolotlLeaseData.get(level.getServer()).valid(sourceWeapon(),ownerId(),getUUID())){retired=true;clearRider();ejectPassengers();discard();return;}
+        if(mountMode()&&riderId()!=null
+                &&level.getEntity(riderId()) instanceof RetiredCompanionData.ArchivedEntity archived
+                &&archived.wasXiaoxiaoOwnedBy(ownerId())){
+            // The retired passenger keeps its archive; the leased pet returns to its owner.
+            discard();
+            return;
+        }
         var owner=level.getServer().getPlayerList().getPlayer(ownerId());
         if(recalling()){
             getNavigation().stop();setDeltaMovement(Vec3.ZERO);setNoGravity(true);

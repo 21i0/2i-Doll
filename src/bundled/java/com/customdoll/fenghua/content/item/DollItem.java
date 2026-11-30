@@ -32,6 +32,8 @@ public final class DollItem extends BlockItem {
  @Override public void appendHoverText(ItemStack s, TooltipContext ctx, java.util.List<Component> lines, TooltipFlag flags) {
   lines.add(Component.translatable("tooltip.fenghua.fenghua_doll").withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
   lines.add(Component.translatable("tooltip.fenghua.controls").withStyle(net.minecraft.ChatFormatting.GRAY));
+  if (net.neoforged.fml.ModList.get().isLoaded("create"))
+   lines.add(Component.translatable("tooltip.fenghua.crank").withStyle(net.minecraft.ChatFormatting.GRAY));
  }
  public static boolean deploy(net.minecraft.server.level.ServerPlayer player, InteractionHand hand) {
   ItemStack stack=player.getItemInHand(hand);

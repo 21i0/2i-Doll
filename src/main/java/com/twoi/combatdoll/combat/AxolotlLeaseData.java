@@ -1,5 +1,6 @@
 package com.twoi.combatdoll.combat;
 
+import com.twoi.combatdoll.TwoICombatDollMod;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
@@ -49,6 +50,21 @@ public final class AxolotlLeaseData extends SavedData {
         if(row==null||row.state!=ACTIVE||!Objects.equals(row.entity,entity)||generation(source)!=row.generation)return ItemStack.EMPTY;
         var result=source.copyWithCount(1);row.generation++;generation(result,row.generation);row.entity=null;
         row.state=pending?PENDING:AVAILABLE;row.stack=pending?result.copy():ItemStack.EMPTY;if(pending)pendingOwners.add(row.owner);setDirty();return result;
+    }
+    /** Retire a stored copy from a legacy carrier. An active pet still owns its lease. */
+    public boolean recoverRetiredCarrier(ItemStack source,UUID owner){
+        if(!source.is(TwoICombatDollMod.AXOLOTL.get())||owner==null)return false;
+        var binding=WeaponData.tag(source);
+        UUID id=WeaponData.identity(source);
+        if(id==null||!binding.hasUUID("owner")||!owner.equals(binding.getUUID("owner")))return false;
+        Lease row=leases.get(id);
+        if(row!=null&&(row.state!=AVAILABLE||!owner.equals(row.owner)||row.generation!=generation(source)))return false;
+        if(row==null){
+            row=new Lease();row.owner=owner;row.generation=generation(source);leases.put(id,row);
+        }
+        row.generation++;
+        row.stack=source.copyWithCount(1);generation(row.stack,row.generation);
+        row.state=PENDING;pendingOwners.add(owner);setDirty();return true;
     }
     public int pending(UUID owner){return (int)leases.values().stream().filter(row->row.state==PENDING&&owner.equals(row.owner)).count();}
     /** Recall distant/unloaded forms without loading chunks or trusting a copied

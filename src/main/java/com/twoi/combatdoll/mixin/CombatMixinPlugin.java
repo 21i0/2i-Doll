@@ -9,7 +9,7 @@ import java.util.Set;
 public final class CombatMixinPlugin implements IMixinConfigPlugin {
     @Override public boolean shouldApplyMixin(String target,String mixin) {
         var loading=FMLLoader.getLoadingModList();
-        if(target.startsWith("com.customdoll.xiaoxiao."))return loading!=null&&loading.getMods().stream().anyMatch(m->m.getModId().equals("xiaoxiao"));
+        if(target.startsWith("com.customdoll.magua."))return loading!=null&&loading.getMods().stream().anyMatch(m->m.getModId().equals("magua"));
         if(target.startsWith("com.customdoll.longhuan."))return loading!=null&&loading.getMods().stream().anyMatch(m->m.getModId().equals("longhuan"));
         if(target.startsWith("com.hollingsworth.arsnouveau."))return loading!=null&&loading.getMods().stream().anyMatch(m->m.getModId().equals("ars_nouveau"));
         if(target.startsWith("cy.jdkdigital.productivebees."))return loading!=null&&loading.getMods().stream().anyMatch(m->m.getModId().equals("productivebees"));

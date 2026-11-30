@@ -96,6 +96,33 @@ public final class DollUmbrellaCanopy {
         }
     }
 
+    /** Cyan, translucent parasol for the seaside portrait; the rain canopy retains its own palette. */
+    public static void renderSeaside(PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        VertexConsumer vertices = buffers.getBuffer(RenderType.entityTranslucent(WHITE));
+        for (Quad quad : MESH) {
+            int tint=switch(quad.color) {
+                case 0xAFA4E1 -> 0xA8DFEC;
+                case 0x879DDA -> 0x79B6E1;
+                case 0xF2E7FD -> 0xCEE7F3;
+                case 0x686781 -> 0x829FBC;
+                default -> 0xE2F2FA;
+            };
+            int alpha=quad.color==FABRIC[0]||quad.color==FABRIC[1]?82:205;
+            seasideVertex(vertices,pose.last(),quad.a,quad,tint,alpha,light,overlay);
+            seasideVertex(vertices,pose.last(),quad.b,quad,tint,alpha,light,overlay);
+            seasideVertex(vertices,pose.last(),quad.c,quad,tint,alpha,light,overlay);
+            seasideVertex(vertices,pose.last(),quad.d,quad,tint,alpha,light,overlay);
+        }
+    }
+
+    private static void seasideVertex(VertexConsumer vertices,PoseStack.Pose pose,Point p,Quad quad,
+                                       int tint,int alpha,int light,int overlay) {
+        vertices.addVertex(pose,p.x/16,p.y/16,p.z/16)
+                .setColor(tint>>16&255,tint>>8&255,tint&255,alpha)
+                .setUv(.5F,.5F).setOverlay(overlay).setLight(light)
+                .setNormal(pose,quad.nx,quad.ny,quad.nz);
+    }
+
     private static void vertex(VertexConsumer vertices, PoseStack.Pose pose, Point p, Quad quad, int light, int overlay) {
         vertices.addVertex(pose, p.x / 16, p.y / 16, p.z / 16)
                 .setColor(color(quad.color) >> 16 & 255, color(quad.color) >> 8 & 255, color(quad.color) & 255, 255)

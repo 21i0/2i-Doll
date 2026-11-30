@@ -26,7 +26,7 @@ public final class CangshengAxolotlHandRenderer {
         pose.mulPose(Axis.YP.rotationDegrees(side*(4-10*swing)));
         pose.mulPose(Axis.ZP.rotationDegrees(side*(-4*swing)));
         TwoIDollHandRenderer.renderBarePalm(arm,player.getSkin(),player.isModelPartShown(arm==HumanoidArm.RIGHT?PlayerModelPart.RIGHT_SLEEVE:PlayerModelPart.LEFT_SLEEVE),pose,event.getMultiBufferSource(),event.getPackedLight());
-        pose.translate(0,.025F,-.07F);pose.mulPose(Axis.YP.rotationDegrees(142+side*9));
+        pose.translate(0,.025F,-.07F);pose.mulPose(Axis.YP.rotationDegrees(180-side*11));
         pose.mulPose(Axis.XP.rotationDegrees(swing*-8));pose.scale(.24F,.24F,.24F);
         CangshengAxolotlItemRenderer.renderPet(pose,event.getMultiBufferSource(),event.getPackedLight(),TwoIDollItemRenderer.animationTime(),TwoIDollCarryMotion.sample(player,event.getPartialTick()));
         pose.popPose();event.setCanceled(true);

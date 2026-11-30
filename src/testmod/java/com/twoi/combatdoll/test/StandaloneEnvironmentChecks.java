@@ -6,7 +6,7 @@ import java.util.*;
 
 /** Fail before creating a world if an isolated case is running with the wrong real providers. */
 final class StandaloneEnvironmentChecks {
-    private static final Set<String> OWN=Set.of("two_i_combat_doll","baimo","chuanshuo","fenghua","longhuan","luomu","magua","shuangshi","qiaotou","canmeng","nadir","ninxin","ooolala","piston","qijici","qijiu","shaniao","sishier","xiaoxiao");
+    private static final Set<String> OWN=Set.of("two_i_combat_doll","chuanshuo","fenghua","longhuan","luomu","magua","shuangshi","qiaotou","canmeng","nadir","ninxin","ooolala","piston","qijici","qijiu","shaniao","sishier","yemen","liangying");
     static void run(){
         boolean minimal=Boolean.getBoolean("two_i_combat_doll.standalone_minimal");
         String provider=System.getProperty("two_i_combat_doll.standalone_optional_mod","");
@@ -30,9 +30,9 @@ final class StandaloneEnvironmentChecks {
         Set<String> actual=new TreeSet<>();
         for(var mod:ModList.get().getMods())if(!OWN.contains(mod.getModId())&&!Set.of("minecraft","neoforge").contains(mod.getModId()))actual.add(mod.getModId());
         check(actual.equals(expected),"real loaded external ModList "+actual+" differs from explicit fixture "+expected);
-        for(String id:Set.of("lonya","lonya_plush","chuanshou"))check(!ModList.get().isLoaded(id),"retired mod identity remains absent: "+id);
+        for(String id:Set.of("lonya","lonya_plush","chuanshou","baimo"))check(!ModList.get().isLoaded(id),"retired mod identity remains absent: "+id);
         for(String id:OWN)check(ModList.get().isLoaded(id),"source-integrated doll absent: "+id);
-        LogUtils.getLogger().info("STANDALONE {} CLIENT MOD SET PASSED: provider={} external={} source-integrated=19; lonya/lonya_plush absent",minimal?"MINIMAL":"OPTIONAL",provider,actual);
+        LogUtils.getLogger().info("STANDALONE {} CLIENT MOD SET PASSED: provider={} external={} source-integrated={}; lonya/lonya_plush absent",minimal?"MINIMAL":"OPTIONAL",provider,actual,OWN.size());
     }
     private static void check(boolean value,String why){if(!value)throw new AssertionError("Standalone environment: "+why);}
 }

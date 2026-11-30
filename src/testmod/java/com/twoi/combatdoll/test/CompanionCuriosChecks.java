@@ -89,25 +89,32 @@ public final class CompanionCuriosChecks {
             check(!otherSlots.getStacks().isItemValid(0, equipped) && !otherSlots.getCosmeticStacks().isItemValid(0, equipped),
                     "another owner rejected by real functional and cosmetic slots");
             custom.getRenders().set(0, false);
-            sample(player, level, 0, 2000, false);
-            check(ItemStack.isSameItemSameComponents(before, equipped), "hidden Curios 2000 ticks cause zero stack writes");
+            int interval = com.twoi.combatdoll.companion.config.StretcherConfig.companionshipTicksPerBond();
+            int step = TwoICompanionshipData.CHECK_INTERVAL;
+            int hiddenEnd = Math.min(2000, Math.max(0, interval - 3 * step));
+            int headEnd = Math.min(hiddenEnd + 1000, Math.max(0, interval - 2 * step));
+            int handEnd = Math.min(headEnd + 1000, Math.max(0, interval - step));
+            sample(player, level, 0, hiddenEnd, false);
+            check(ItemStack.isSameItemSameComponents(before, equipped), "hidden Curios progress causes zero stack writes");
             var progress = TwoICompanionshipData.get(level.getServer());
-            check(progress.progress(identity, memory).ticks() == 2000, "hidden accessory still accumulates sampled time");
+            check(progress.progress(identity, memory).ticks() == hiddenEnd, "hidden accessory still accumulates sampled time");
 
             equipped = custom.getStacks().extractItem(0, 1, false);
             check(custom.getStacks().getStackInSlot(0).isEmpty(), "actual extraction leaves no duplicate");
             player.setItemSlot(EquipmentSlot.HEAD, equipped);
             check(ItemStack.isSameItemSameComponents(before, player.getItemBySlot(EquipmentSlot.HEAD)), "Curios to head preserves all components");
-            sample(player, level, 2000, 3000, false);
+            sample(player, level, hiddenEnd, headEnd, false);
             player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
             player.setItemSlot(EquipmentSlot.OFFHAND, equipped);
-            sample(player, level, 3000, 4000, false);
+            sample(player, level, headEnd, handEnd, false);
             check(ItemStack.isSameItemSameComponents(before, equipped), "head and hand movement preserves memory without premature bond");
             player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
             check(custom.getStacks().insertItem(1, equipped, false).isEmpty(), "re-equip complete item at another index");
-            sample(player, level, 4000, 6000, true);
-            check(TwoIDollItem.getBond(equipped) == 38 && progress.progress(identity, memory).ticks() == 0,
-                    "combined Curios/head/hand 6000 ticks award once despite duplicate events");
+            int awardEnd = ((interval + step - 1) / step) * step;
+            int carry = awardEnd - interval;
+            sample(player, level, handEnd, awardEnd, true);
+            check(TwoIDollItem.getBond(equipped) == 38 && progress.progress(identity, memory).ticks() == carry,
+                    "combined Curios/head/hand time awards once despite duplicate events");
             check(memory.equals(equipped.get(StretcherComponents.TWO_I_MEMORY.get()))
                     && identity.equals(equipped.get(StretcherComponents.TWO_I_DOLL_ID.get()))
                     && owner.equals(equipped.get(StretcherComponents.TWO_I_OWNER.get()))
@@ -115,15 +122,15 @@ public final class CompanionCuriosChecks {
                     && equipped.getHoverName().getString().equals("Curios memory fixture"), "all non-bond memory survives transitions");
 
             custom.getActiveStates().set(1, false);
-            sample(player, level, 6000, 7000, false);
-            check(progress.progress(identity, memory).ticks() == 0, "inactive slot earns no companionship");
+            sample(player, level, awardEnd, awardEnd + 1000, false);
+            check(progress.progress(identity, memory).ticks() == carry, "inactive slot earns no companionship");
             custom.getActiveStates().set(1, true);
             ItemStack cosmetic = new ItemStack(TwoICombatDollMod.DOLL_ITEM.get());
             TwoIDollItem.claimOrCheckOwner(cosmetic, player);
             UUID cosmeticIdentity = cosmetic.get(StretcherComponents.TWO_I_DOLL_ID.get());
             ItemStack cosmeticBefore = cosmetic.copy();
             custom.getCosmeticStacks().setStackInSlot(0, cosmetic);
-            sample(player, level, 7000, 7100, false);
+            sample(player, level, awardEnd + 1000, awardEnd + 1000 + step, false);
             check(ItemStack.isSameItemSameComponents(cosmeticBefore, cosmetic)
                     && progress.progress(cosmeticIdentity, TwoIDollMemory.empty()).ticks() == 0,
                     "cosmetic-only item has no functional reward or component mutation");
@@ -135,7 +142,7 @@ public final class CompanionCuriosChecks {
             check(ItemStack.isSameItemSameComponents(equipped, restored), "real Curios save/load preserves complete canonical item");
             var decoded = TwoICompanionshipData.load(progress.save(new CompoundTag(), level.registryAccess()), level.registryAccess());
             check(decoded.progress(identity, memory).equals(progress.progress(identity, memory)), "world timer save/load matches equipped doll progress");
-            LogUtils.getLogger().info("COMPANION CURIOS CHECKS PASSED: native/arbitrary restrictive slots, actual menu/equip/owner; Curios-head-hand transitions, hidden/inactive/cosmetic, one 6000-tick reward, complete inventory+world save/load");
+            LogUtils.getLogger().info("COMPANION CURIOS CHECKS PASSED: native/arbitrary restrictive slots, actual menu/equip/owner; Curios-head-hand transitions, hidden/inactive/cosmetic, one configured reward, complete inventory+world save/load");
         } finally {
             clear(inventory);
             player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
@@ -146,7 +153,7 @@ public final class CompanionCuriosChecks {
 
     private static void sample(ServerPlayer player, ServerLevel level, int start, int end, boolean duplicate) {
         for (int tick = start; tick < end; tick++) {
-            time(level, 240_000L + tick);
+            time(level, 240_000L - TwoICompanionshipData.CHECK_INTERVAL + tick);
             TwoICarriedCompanionship.tick(new PlayerTickEvent.Post(player));
             if (duplicate) TwoICarriedCompanionship.tick(new PlayerTickEvent.Post(player));
         }

@@ -4,6 +4,7 @@ package com.twoi.combatdoll.combat;
 public final class TwoIArcanaTimeline {
     public static final int DURATION = 220, IMPACT = 124, COOLDOWN = CombatWorldData.COOLDOWN, MAX_TARGETS = 64;
     public static final int CHARGE = 44, FREEZE_END = 162, REVERSE = 172;
+    public static final int BOOK_PORTAL_OPEN = 58;
     private static final int BOOK_SLAM_COUNT=8,BOOK_SLAM_FIRST=104,BOOK_SLAM_INTERVAL=12;
     private TwoIArcanaTimeline() { }
     public static float smooth(float from, float to, float time) {

@@ -10,7 +10,8 @@ public final class CaptureGuards {
             if(value instanceof CompoundTag tag){
                 String id=tag.getString("id");
                 if(id.equals("two_i_combat_doll:combat_doll")||id.equals("two_i_combat_doll:cangsheng_axolotl")
-                        ||id.startsWith("xiaoxiao:")&&id.contains("doll"))return true;
+                        ||id.equals("magua:magua_doll")||id.equals("xiaoxiao:xiaoxiao_doll")
+                        ||id.equals("two_i_combat_doll:retired_companion_record"))return true;
                 for(String key:tag.getAllKeys()){var child=tag.get(key);if(child instanceof CompoundTag||child instanceof ListTag)pending.add(child);}
             } else if(value instanceof ListTag list)for(Tag child:list)if(child instanceof CompoundTag||child instanceof ListTag)pending.add(child);
         }return false;

@@ -19,6 +19,7 @@ import java.util.UUID;
  */
 public final class StretcherCompanionBridge {
     private static final String ENTITY_PACKAGE = "com.sorrowmist.useless.stretcher.content.entity.";
+    private static final int LEGACY_COMPANIONSHIP_TICKS = 6000;
     private static final Set<String> DATA_TYPES = Set.of("TwoIStoryData", "TwoICompanionshipData",
             "TwoIStarfieldData", "TwoIDollAcquisitionData");
     private StretcherCompanionBridge() { }
@@ -94,34 +95,27 @@ public final class StretcherCompanionBridge {
         if (source == null) return null;
         Map<UUID, Object> entries = field(source, "dolls");
         Object old = entries.get(doll);
-        long day = local.day(), last = local.lastSample();
-        int earned = local.earned(), ticks = local.ticks();
-        if (old != null) {
-            long oldDay = number(old, "day");
-            int oldEarned = (int) number(old, "earned"), oldTicks = (int) number(old, "ticks");
-            last = Math.max(last, number(old, "lastSample"));
-            if (oldDay > day) { day = oldDay; earned = oldEarned; ticks = oldTicks; }
-            else if (oldDay == day) {
-                if (oldEarned > earned) { earned = oldEarned; ticks = oldTicks; }
-                else if (oldEarned == earned) ticks = Math.max(ticks, oldTicks);
-            }
-        }
-        if (sample && day != Math.max(0, time / 24000L)) { day = Math.max(0, time / 24000L); earned = 0; ticks = 0; }
-        boolean award = false;
-        if (sample && time % TwoICompanionshipData.CHECK_INTERVAL == 0 && last < time && earned < 2) {
-            ticks += TwoICompanionshipData.CHECK_INTERVAL; last = time;
-            if (ticks >= TwoICompanionshipData.REWARD_INTERVAL) { ticks -= TwoICompanionshipData.REWARD_INTERVAL; earned++; award = true; }
-        }
-        var progress = new TwoICompanionshipData.Progress(day, earned, ticks, last);
+        long oldDay = old == null ? -1 : number(old, "day");
+        int oldEarned = old == null ? 0 : (int) number(old, "earned");
+        int oldTicks = old == null ? 0 : (int) number(old, "ticks");
+        long oldLastSample = old == null ? -1 : number(old, "lastSample");
+        var merged = old == null ? local
+                : local.mergeLegacy(new TwoICompanionshipData.Progress(oldDay, oldEarned, oldTicks, oldLastSample));
+        var result = sample ? TwoICompanionshipData.advance(merged, time) : new TwoICompanionshipData.Sample(merged, false);
+        var progress = result.progress();
+        // The legacy mod can reload only its own five-minute partial counter.
+        // Keep the full elapsed time in Combat Doll while sharing awarded counts and the sample receipt.
+        int legacyTicks = Math.min(progress.ticks(), LEGACY_COMPANIONSHIP_TICKS - TwoICompanionshipData.CHECK_INTERVAL);
         try {
-            if (old == null || number(old, "day") != day || number(old, "earned") != earned
-                    || number(old, "ticks") != ticks || number(old, "lastSample") != last) {
+            if (old == null || oldDay != progress.day() || oldEarned != progress.earned()
+                    || oldTicks != legacyTicks || oldLastSample != progress.lastSample()) {
                 Class<?> record = Class.forName(ENTITY_PACKAGE + "TwoICompanionshipData$Progress");
-                entries.put(doll, record.getConstructor(long.class, int.class, int.class, long.class).newInstance(day, earned, ticks, last));
+                entries.put(doll, record.getConstructor(long.class, int.class, int.class, long.class)
+                        .newInstance(progress.day(), progress.earned(), legacyTicks, progress.lastSample()));
                 ((SavedData) source).setDirty();
             }
         } catch (ReflectiveOperationException ex) { throw new IllegalStateException("Legacy 2i clock receipt failed", ex); }
-        return new TwoICompanionshipData.Sample(progress, award);
+        return result;
     }
 
     /** Uses the owning mod's Java type, never a second SavedData type with the same key. */

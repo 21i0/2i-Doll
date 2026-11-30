@@ -13,12 +13,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
-/** Natural server ticks with the real bundled XiaoXiao and a leased mount.
+/** Natural server ticks with the real bundled Magua and a leased mount.
  * The caller drives tick() once per server Post and may keep the pair alive
  * after PASS for real client renderer inspection; cleanup() is explicit. */
 public final class NativeMountFacingChecks {
     private static ServerPlayer owner;
-    private static com.customdoll.xiaoxiao.content.entity.DollEntity rider;
+    private static com.customdoll.magua.content.entity.DollEntity rider;
     private static CangshengAxolotlEntity mount;
     private static Mob attention;
     private static int phase,elapsed,total;
@@ -42,9 +42,9 @@ public final class NativeMountFacingChecks {
         int floor=BlockPos.containing(origin).getY()-1;
         for(int x=-13;x<=13;x++)for(int z=-13;z<=13;z++)
             level.setBlock(new BlockPos(BlockPos.containing(origin).getX()+x,floor,BlockPos.containing(origin).getZ()+z),Blocks.QUARTZ_BLOCK.defaultBlockState(),2);
-        rider=com.customdoll.xiaoxiao.init.ModEntities.TWO_I_DOLL.get().create(level);
-        require(rider!=null,"bundled XiaoXiao exists");
-        rider.initialize(player.getUUID(),new ItemStack(com.customdoll.xiaoxiao.init.ModItems.TWO_I_DOLL.get()));
+        rider=com.customdoll.magua.init.ModEntities.TWO_I_DOLL.get().create(level);
+        require(rider!=null,"bundled Magua exists");
+        rider.initialize(player.getUUID(),new ItemStack(com.customdoll.magua.init.ModItems.TWO_I_DOLL.get()));
         rider.setPos(origin);require(level.addFreshEntity(rider),"actual rider enters level");
         require(CombatActors.state(rider).equip(rider,new ItemStack(TwoICombatDollMod.AXOLOTL.get())),"actual pet equip/deploy succeeds");
         require(rider.getVehicle() instanceof CangshengAxolotlEntity,"real passenger relation exists");
@@ -110,7 +110,7 @@ public final class NativeMountFacingChecks {
                 mount.combatState().reset();
                 com.twoi.combatdoll.network.CombatNetwork.send(mount);
                 passed=finished=true;
-                LogUtils.getLogger().info("NATIVE MOUNT FACING CHECKS PASSED: real XiaoXiao passenger, rider attention, gentle idle owner, bounded yaw, current/previous body-head alignment, both NoAI director poses and queued-look exclusion, actual spell target, four mathematical renderer cardinal conventions; natural_ticks={} mount={} rider={}",total,mount.getUUID(),rider.getUUID());
+                LogUtils.getLogger().info("NATIVE MOUNT FACING CHECKS PASSED: real Magua passenger, rider attention, gentle idle owner, bounded yaw, current/previous body-head alignment, both NoAI director poses and queued-look exclusion, actual spell target, four mathematical renderer cardinal conventions; natural_ticks={} mount={} rider={}",total,mount.getUUID(),rider.getUUID());
             }
         }catch(Throwable problem){failure=problem;finished=true;LogUtils.getLogger().error("NATIVE MOUNT FACING CHECKS FAILED phase="+phase+" elapsed="+elapsed,problem);}
     }

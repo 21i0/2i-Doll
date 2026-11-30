@@ -31,7 +31,7 @@ public final class TwoIClientInteractionLease {
             ticks = 0;
         }
         if (connection == null || level == null || client.player == null) return;
-        if(client.screen==null&&CompanionClientSetup.RECALL.consumeClick())Network.sendTwoIDollRemoteReclaim();
+        if (client.screen == null && CompanionClientSetup.consumeRecall()) Network.sendTwoIDollRemoteReclaim();
         int current = TwoIInteractionScreen.entityFor(client.screen);
         if (current != entityId) {
             if (entityId >= 0) Network.sendTwoIInteraction(entityId, false);

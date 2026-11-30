@@ -6,6 +6,9 @@ import com.mojang.math.Axis;
 import com.twoi.combatdoll.combat.CombatActors;
 import com.twoi.combatdoll.combat.SwordArcanaTimeline;
 import com.twoi.combatdoll.combat.TwoIArcanaTimeline;
+import com.twoi.combatdoll.combat.TwoIBookSlamLayout;
+import java.util.Map;
+import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -20,6 +23,7 @@ import net.minecraft.world.phys.Vec3;
 public final class PistonSwordScene {
     private static final ItemStack[] BLADES = {new ItemStack(Items.IRON_SWORD),
             new ItemStack(Items.DIAMOND_SWORD),new ItemStack(Items.NETHERITE_SWORD)};
+    private static final Map<LivingEntity, BladeOrigins> BLADE_ORIGINS = new WeakHashMap<>();
     public static final int MAX_BLADES = 42;
     private PistonSwordScene() { }
 
@@ -38,7 +42,10 @@ public final class PistonSwordScene {
         return new Vec3(Math.cos(angle)*radius,.0,Math.sin(angle)*radius);
     }
     public static Vec3 bladePosition(int index,int count,float age,Vec3 origin,Vec3 vortex) {
-        Vec3 start=origin.add(groundBlade(index,count));
+        return bladePosition(index,age,origin.add(groundBlade(index,count)),vortex);
+    }
+
+    private static Vec3 bladePosition(int index,float age,Vec3 start,Vec3 vortex) {
         float phase=TwoIArcanaTimeline.smooth(SwordArcanaTimeline.LIFT+index%6,
                 SwordArcanaTimeline.VORTEX+index%6,age);
         if(phase<=0)return start;
@@ -48,6 +55,23 @@ public final class PistonSwordScene {
         double x=(delta.x*Math.cos(turn)-delta.z*Math.sin(turn))*shrink;
         double z=(delta.x*Math.sin(turn)+delta.z*Math.cos(turn))*shrink;
         return vortex.add(x,delta.y*(1-phase)+Math.sin(phase*Math.PI)*2,z);
+    }
+
+    private record BladeOrigins(long castStart,Vec3[] points) { }
+
+    private static Vec3[] bladeOrigins(LivingEntity actor,long castStart,Vec3 origin,int count) {
+        BladeOrigins cached=BLADE_ORIGINS.get(actor);
+        if(cached!=null&&cached.castStart==castStart&&cached.points.length==count)return cached.points;
+        Vec3[] points=new Vec3[count];
+        var level=actor.level();
+        boolean outdoors=TwoIBookSlamLayout.openSky(level,origin);
+        for(int i=0;i<count;i++){
+            Vec3 at=origin.add(groundBlade(i,count));
+            double top=TwoIBookSlamLayout.surfaceHeight(level,at.x,at.y,at.z,8,outdoors);
+            if(Double.isFinite(top))points[i]=new Vec3(at.x,top,at.z);
+        }
+        BLADE_ORIGINS.put(actor,new BladeOrigins(castStart,points));
+        return points;
     }
     /** Visible tip is above ground until impact, then rests 1.1 blocks into it. */
     public static double giantTipHeight(float age) {
@@ -64,14 +88,15 @@ public final class PistonSwordScene {
         Vec3 impactAt=vortex.add(0,-18,0);
         float presence=TwoIArcanaTimeline.presence(age);
         int quality=TwoIArcanaRenderer.quality(),count=bladeCount(quality),vertices=0;
+        Vec3[] origins=age<SwordArcanaTimeline.FALL?bladeOrigins(actor,state.start(),origin,count):null;
         // Finish the normal item renderer before asking for a different atlas.
         if(age<SwordArcanaTimeline.VORTEX+8){
             for(int i=0;i<count;i++){
                 float reveal=TwoIArcanaTimeline.smooth(i%7*1.5F,18+i%7*1.5F,age);
                 float converge=TwoIArcanaTimeline.smooth(SwordArcanaTimeline.VORTEX-4,
                         SwordArcanaTimeline.VORTEX+6,age-i%6);
-                if(reveal<.001||converge>.995)continue;
-                Vec3 at=bladePosition(i,count,age,origin,vortex);
+                if(reveal<.001||converge>.995||origins[i]==null)continue;
+                Vec3 at=bladePosition(i,age,origins[i],vortex);
                 float lift=TwoIArcanaTimeline.smooth(SwordArcanaTimeline.LIFT+i%6,
                         SwordArcanaTimeline.VORTEX+i%6,age);
                 pose.pushPose();pose.translate(at.x-camera.x,at.y-camera.y+.42*reveal,at.z-camera.z);
@@ -126,8 +151,10 @@ public final class PistonSwordScene {
         if(age>=SwordArcanaTimeline.LIFT&&age<SwordArcanaTimeline.FALL){
             int trails=quality<=1?9:18;
             for(int i=0;i<trails;i++){
-                Vec3 a=bladePosition(i*count/trails,count,age,origin,vortex);
-                Vec3 b=bladePosition(i*count/trails,count,age-2,origin,vortex);
+                int blade=i*count/trails;
+                if(origins[blade]==null)continue;
+                Vec3 a=bladePosition(blade,age,origins[blade],vortex);
+                Vec3 b=bladePosition(blade,age-2,origins[blade],vortex);
                 fx.beam(a,b,.045F,i%3==0?0x86ECE0:0xFFE2B4,presence*.62F);
             }
         }

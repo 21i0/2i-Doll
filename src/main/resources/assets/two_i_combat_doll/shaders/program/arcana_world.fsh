@@ -1,6 +1,7 @@
 #version 150
 uniform sampler2D DiffuseSampler;
 uniform sampler2D DepthSampler;
+uniform sampler2D TerrainDepthSampler;
 uniform sampler2D ClockSampler;
 uniform sampler2D GalaxySampler;
 uniform sampler2D LandscapeSampler;
@@ -10,6 +11,7 @@ uniform mat4 InvProjection;
 uniform mat4 CameraRotation;
 uniform vec3 Eye;
 uniform vec3 PlanetAnchor;
+uniform vec4 BookContact;
 uniform mat4 Planets0;
 uniform mat4 Planets1;
 uniform mat4 Planets2;
@@ -29,6 +31,7 @@ uniform vec2 OutSize;
 uniform float Domain;
 uniform float Mode;
 uniform float TerrainPass;
+uniform float TerrainDepthReady;
 uniform float FloorStyle;
 uniform float Takeover;
 uniform float Age;
@@ -425,10 +428,31 @@ vec3 astralSky(vec3 ray,vec3 origin){
     result+=Impact*exp(-abs(r-horizon)*9.)*vec3(.18,.13,.25);
     return result;
 }
-vec3 surfaceAt(vec2 uv){
-    float d=texture(DepthSampler,uv).r;
+vec3 surfaceAt(vec2 uv,float d){
     vec4 v=InvProjection*vec4(uv*2.-1.,d*2.-1.,1.);
     return (CameraRotation*vec4(v.xyz/v.w,0.)).xyz;
+}
+// Each slope estimate stays on the nearer depth layer at stair edges and cliffs.
+vec3 terrainTangent(ivec2 pixel,ivec2 axis,ivec2 size,vec3 surface,float depth){
+    ivec2 low=max(pixel-axis,ivec2(0)),high=min(pixel+axis,size-1);
+    float dl=texelFetch(DepthSampler,low,0).r,dh=texelFetch(DepthSampler,high,0).r;
+    bool useLow=low!=pixel && (high==pixel || abs(dl-depth)<abs(dh-depth));
+    ivec2 next=useLow?low:high;
+    vec3 neighbor=surfaceAt((vec2(next)+.5)/vec2(size),useLow?dl:dh);
+    return useLow?surface-neighbor:neighbor-surface;
+}
+vec3 terrainNormal(ivec2 pixel,ivec2 size,vec3 surface,float depth,vec3 ray){
+    vec3 dx=terrainTangent(pixel,ivec2(1,0),size,surface,depth);
+    vec3 dy=terrainTangent(pixel,ivec2(0,1),size,surface,depth);
+    vec3 normal=cross(dx,dy);
+    float magnitude=dot(normal,normal);
+    normal=magnitude>1e-18?normal*inversesqrt(magnitude):-ray;
+    if(dot(normal,ray)>0.)normal=-normal;
+    // Suppress depth quantization jitter on axis-aligned voxel faces.
+    if(abs(normal.y)>.995)return vec3(0,sign(normal.y),0);
+    if(abs(normal.x)>.995)return vec3(sign(normal.x),0,0);
+    if(abs(normal.z)>.995)return vec3(0,0,sign(normal.z));
+    return normal;
 }
 // Two nearest feature points define closed, irregular stone plates. Their
 // bisector distance yields a branching fracture network fixed in world space.
@@ -442,10 +466,22 @@ vec2 fracture(vec2 p){
     }
     return vec2(second-first,seed);
 }
-vec3 crackedGround(vec3 at,vec3 ray){
-    vec2 p=at.xz-Ground.xz;
+// Rotate the floor axes onto the surface. Vertical faces get a full-height
+// texture without evaluating the material on three different planes.
+mat3 terrainFrame(vec3 normal){
+    if(normal.y<-.999)return mat3(vec3(1.,0.,0.),vec3(0.,-1.,0.),vec3(0.,0.,-1.));
+    float scale=1./(1.+normal.y);
+    float crossTerm=-normal.x*normal.z*scale;
+    vec3 tangent=vec3(1.-normal.x*normal.x*scale,-normal.x,crossTerm);
+    vec3 bitangent=vec3(crossTerm,-normal.z,1.-normal.z*normal.z*scale);
+    return mat3(tangent,normal,bitangent);
+}
+vec3 crackedGround(vec3 at,vec3 ray,vec3 surfaceNormal){
+    mat3 frame=terrainFrame(surfaceNormal);
+    vec2 p=(transpose(frame)*(at-Ground)).xz;
     vec2 base=p/18.;
-    vec2 view=ray.xz/max(.18,abs(ray.y));
+    vec3 faceRay=transpose(frame)*ray;
+    vec2 view=faceRay.xz/max(.18,abs(faceRay.y));
     view*=min(1.,3.8/max(.001,length(view)));
     vec2 fullShift=view*(.38/18.);
     float steps=VisualQuality<1.5?6.:10.;
@@ -470,14 +506,16 @@ vec3 crackedGround(vec3 at,vec3 ray){
     vec2 texel=vec2(1./1024.,0.);
     float hx=texture(CrimsonGroundSampler,fract(uv+texel)).a-texture(CrimsonGroundSampler,fract(uv-texel)).a;
     float hz=texture(CrimsonGroundSampler,fract(uv+texel.yx)).a-texture(CrimsonGroundSampler,fract(uv-texel.yx)).a;
-    vec3 normal=normalize(vec3(-hx*(.38*1024./36.),1.,-hz*(.38*1024./36.)));
+    vec3 reliefNormal=normalize(vec3(-hx*(.38*1024./36.),1.,-hz*(.38*1024./36.)));
+    vec3 normal=frame*reliefNormal;
     vec3 light=normalize(vec3(-.48,.77,-.42));
+    vec3 faceLight=transpose(frame)*light;
     float diffuse=.29+.71*max(0.,dot(normal,light));
     float shade=1.;
     // Three short light probes shade the lee of the broken rim.
     for(int i=1;i<=3;i++){
         float travel=float(i)*.035;
-        float blocker=texture(CrimsonGroundSampler,fract(uv+light.xz*travel)).a;
+        float blocker=texture(CrimsonGroundSampler,fract(uv+faceLight.xz*travel)).a;
         shade*=mix(1.,.66,smoothstep(.015,.08,blocker-stone.a-travel*3.));
     }
     float cavity=1.-smoothstep(.13,.58,stone.a);
@@ -486,17 +524,46 @@ vec3 crackedGround(vec3 at,vec3 ray){
     // Deep red underlight sits beneath dark cliff faces, never outlines every
     // plate in an equally bright neon line. Pale rims retain directional light.
     rock+=cavity*vec3(.30,.009,.018)*(.65+.35*vein);
+    if(BookContact.w>=0. && BookContact.w<12.){
+        vec3 offset=at-BookContact.xyz;
+        float range=length(offset.xz);
+        float front=.5+BookContact.w*.72;
+        float shell=1.-smoothstep(.15,1.25,abs(range-front));
+        float residual=exp(-max(0.,front-range)*.85)*step(range,front);
+        float light=(shell+.24*residual)*(1.-smoothstep(1.,12.,BookContact.w))
+                *(1.-smoothstep(.65,3.2,abs(offset.y)));
+        // Light travels along the existing crack bed. Raised plates hide the glow.
+        rock+=light*cavity*vec3(.98,.15,.086);
+        rock+=light*vec3(.24,.066,.058)*length(reliefNormal.xz)*stone.a;
+    }
     rock+=pow(max(0.,dot(reflect(ray,normal),light)),22.)*vec3(.045,.025,.022)*(1.-cavity);
-    float farMist=smoothstep(18.,82.,length(p))*.36;
+    float farMist=smoothstep(18.,82.,length((at-Ground).xz))*.36;
     rock=mix(rock,vec3(.115,.044,.057),farMist);
     return rock;
 }
-vec3 waterGround(vec3 at,vec3 ray){
+vec3 wetCliff(vec3 at,vec3 ray,vec3 normal,float time){
+    vec3 delta=at-Ground;
+    vec2 across=vec2(normal.z,-normal.x);
+    float horizontal=length(across);
+    vec2 plane=(transpose(terrainFrame(normal))*delta).xz;
+    float channel=mix(plane.x,dot(delta.xz,across/max(.001,horizontal)),smoothstep(.01,.30,horizontal));
+    float layer=noise(vec2(channel*.45,delta.y*1.5));
+    float stone=noise(plane*.63);
+    float stream=noise(vec2(channel*1.6,delta.y*.14));
+    float flow=.5+.5*sin(delta.y*5.+time*3.1+layer*2.+stream*4.);
+    float wet=smoothstep(.43,.74,stream);
+    float edge=pow(1.-clamp(dot(-ray,normal),0.,1.),3.);
+    vec3 color=mix(vec3(.020,.028,.058),vec3(.057,.072,.132),.60*stone+.40*layer);
+    color+=wet*mix(vec3(.014,.035,.095),vec3(.048,.098,.207),flow*flow)*(.54+.46*edge);
+    return color;
+}
+vec3 waterGround(vec3 at,vec3 ray,vec3 surfaceNormal){
     vec2 p=at.xz-Ground.xz;float distance=length(p);
     float time=Mode>.5?astralAge()*.05:Clock;
+    float pool=smoothstep(.66,.92,surfaceNormal.y);
+    if(pool<=0.)return wetCliff(at,ray,surfaceNormal,time);
     float radial=distance*3.9-time*1.9;
     float a=sin(p.x*2.1+p.y*3.3-time*1.5);
-    float b=sin(p.x*-.9+p.y*6.1+time*1.1);
     float wave=sin(radial+a*.16);
     vec2 gradient=vec2(2.1,3.3)*cos(p.x*2.1+p.y*3.3-time*1.5)*.018
         +vec2(-.9,6.1)*cos(p.x*-.9+p.y*6.1+time*1.1)*.008
@@ -516,7 +583,8 @@ vec3 waterGround(vec3 at,vec3 ray){
     float glint=pow(max(0.,sin(p.x*.72+p.y*1.8+time*.3)),14.);
     water+=ripple*vec3(.050,.110,.34)*(.22+glint*.78);
     water+=pow(max(0.,wave),22.)*vec3(.035,.070,.20)*fresnel;
-    return water;
+    if(pool>=1.)return water;
+    return mix(wetCliff(at,ray,surfaceNormal,time),water,pool);
 }
 // The crimson covenant is authored from geometric edges, carved thorns and a
 // living eye. No reference image, landscape bitmap or original green/data motif
@@ -567,20 +635,20 @@ float bloodVeins(vec2 eye,float amount){
     if(amount<.001)return 0.;
     float u=clamp((.57-abs(eye.x))/.57,0.,1.);
     float distance=10.;
-    for(int i=0;i<5;i++){
-        float index=float(i),target=-.22+index*.11;
+    for(int i=0;i<7;i++){
+        float index=float(i),target=-.29+index*.091;
         float side=eye.x<0.?1.:-1.;
         float seed=index*1.71+side*.9;
-        float jitter=(sin(u*31.+seed)*.005+sin(u*57.-seed)*.002)*u;
-        float path=target*pow(u,.82)+jitter;
+        float jitter=(sin(u*34.+seed)*.010+sin(u*73.-seed)*.004)*u;
+        float path=target*pow(u,.75)+jitter+.026*sin(seed)*sin(u*5.);
         float grown=smoothstep(.05+index*.035,.66+index*.045,amount);
         if(u<grown){
-            distance=min(distance,abs(eye.y-path));
+            distance=min(distance,abs(eye.y-path)*mix(.62,1.25,u));
             // Secondary forks join their parent exactly; they never form a grid.
             for(int j=0;j<2;j++){
                 float fork=.24+float(j)*.23+hash(vec2(index,side))*.04;
                 float travel=max(0.,u-fork);
-                float branch=path+travel*(j==0?.22:-.25)*side;
+                float branch=path+travel*(j==0?.41:-.38)*side+sin(travel*28.)*.007;
                 if(u>fork&&u<min(grown,fork+.28))distance=min(distance,abs(eye.y-branch));
             }
         }
@@ -590,15 +658,16 @@ float bloodVeins(vec2 eye,float amount){
 }
 vec3 crimsonCovenant(vec3 background,vec2 p,vec3 ray,float sky){
     float drawn=smoothstep(12.,60.,Age);
-    float wrath=smoothstep(155.,200.,Age);
+    float wrath=smoothstep(153.,192.,Age);
     float presence=sky*Domain*Takeover;
-    if(presence<.0001)return background;
+    if(presence<.0001||dot(p,p)>4.41)return background;
     float radius=length(p);
     float aa=max(.0013,1.3/OutSize.y);
     vec3 result=background;
     // A restrained claret nebula silhouettes the seal; the centre remains dark.
     float cloud=fbm(p*3.1+vec2(Clock*.012,-Clock*.007));
-    float mist=exp(-radius*.95)*pow(max(0.,cloud-.23),1.7);
+    float framing=1.-smoothstep(1.35,2.10,radius);
+    float mist=exp(-radius*.95)*pow(max(0.,cloud-.23),1.7)*framing;
     result+=mist*vec3(.19,.005,.028)*presence*drawn;
     float first=tracedTriangle(p,1.06,0.,smoothstep(12.,54.,Age));
     float second=tracedTriangle(p,1.06,PI,smoothstep(26.,70.,Age));
@@ -607,18 +676,19 @@ vec3 crimsonCovenant(vec3 background,vec2 p,vec3 ray,float sky){
         tracedTriangle(p,1.11,PI,smoothstep(32.,78.,Age)));
     // Dark raised metal has a pale inner bevel and an outer carmine filament.
     float body=1.-smoothstep(.044-aa,.044+aa,edge);
-    float bevel=exp(-abs(edge-.034)*280.)+exp(-abs(edge-.006)*390.)*.48;
+    float bevel=exp(-abs(edge-.033)*215.)+exp(-abs(edge-.008)*270.)*.28;
     float groove=exp(-abs(edge-.019)*540.);
     float engraved=sin(p.x*127.+p.y*81.)*sin(p.x*61.-p.y*113.);
     float grain=noise(p*160.);
-    vec3 metal=mix(vec3(.12,.039,.046),vec3(.42,.285,.25),grain*.65+.20);
-    metal+=bevel*vec3(.34,.245,.215);
+    float tarnish=smoothstep(.25,.72,noise(p*39.)*.72+grain*.28);
+    vec3 metal=mix(vec3(.105,.051,.046),vec3(.38,.27,.17),tarnish);
+    metal+=bevel*vec3(.22,.175,.102);
     metal*=1.-groove*.64;
-    metal*=.82+.18*engraved;
+    metal*=.94+.06*engraved;
     result=mix(result,metal,body*presence);
-    result+=exp(-edge*210.)*vec3(.46,.033,.043)*presence;
+    result+=exp(-edge*210.)*vec3(.22,.039,.046)*presence;
     float ember=.72+.28*sin(p.x*31.-p.y*43.+Clock*1.7);
-    result+=exp(-ghost*300.)*vec3(.95,.025,.055)*presence*ember;
+    result+=exp(-ghost*265.)*vec3(.43,.029,.046)*presence*ember;
     result+=exp(-ghost*65.)*vec3(.085,.001,.006)*presence;
     float thorns=thornCrown(p);
     float thornBody=(1.-smoothstep(.006,.010+aa,thorns))*drawn;
@@ -633,7 +703,7 @@ vec3 crimsonCovenant(vec3 background,vec2 p,vec3 ray,float sky){
     float x=p.x/halfWidth;
     float almond=pow(max(0.,1.-x*x),.72);
     float angry=wrath*.055*(1.-abs(clamp(x,-1.,1.)));
-    float upper=.295*almond*opening-angry;
+    float upper=(.295*almond-angry)*opening;
     float lower=-.235*almond*opening;
     float centre=.024*(1.-x*x);
     float upperDistance=p.y-centre-upper;
@@ -648,34 +718,51 @@ vec3 crimsonCovenant(vec3 background,vec2 p,vec3 ray,float sky){
     gaze*=1.-wrath;
     vec2 irisPoint=(p-vec2(gaze.x,.024+gaze.y))/.197;
     float irisRadius=length(irisPoint),irisAngle=atan(irisPoint.y,irisPoint.x);
-    float scleraShade=clamp(almond*.74+(.18-p.y)*.4,0.,1.);
-    vec3 sclera=mix(vec3(.075,.018,.029),vec3(.63,.445,.42),scleraShade);
-    sclera*=.90+.10*noise(p*61.);
-    float fibre=.5+.5*sin(irisAngle*121.+irisRadius*33.+sin(irisAngle*47.)*2.7);
-    fibre=pow(fibre,3.);
-    float irisBand=pow(max(0.,1.-abs(irisRadius-.64)*1.5),.6);
-    vec3 iris=mix(vec3(.18,.012,.034),vec3(.72,.32,.29),fibre)*irisBand;
-    iris+=exp(-abs(irisRadius-.94)*70.)*vec3(.78,.59,.53);
+    float lidOcclusion=1.-exp(-max(0.,-eyeDistance)*18.);
+    vec2 globe=(p-vec2(0.,.011))/vec2(.605,.324);
+    vec3 normal=normalize(vec3(globe,sqrt(max(.01,1.-dot(globe,globe)))));
+    float diffuse=clamp(dot(normal,normalize(vec3(-.43,.64,.92))),0.,1.);
+    float scleraShade=pow(almond,.64)*(.23+.77*lidOcclusion)*(.38+.62*diffuse);
+    vec3 sclera=mix(vec3(.13,.024,.045),vec3(.95,.86,.79),scleraShade);
+    sclera=mix(sclera,sclera*vec3(1.,.79,.75),wrath*.52);
+    sclera*=.965+.035*noise(p*47.);
+    sclera+=pow(max(0.,dot(normal,normalize(vec3(-.4,.58,1.)))),23.)*lidOcclusion*vec3(.12,.115,.11);
+    float fibreAngle=irisAngle+.048*sin(irisAngle*12.+irisRadius*5.);
+    float fibers=.5+.5*cos(fibreAngle*45.+irisRadius*7.);
+    float branching=.5+.5*cos(fibreAngle*69.-irisRadius*4.);
+    float fineWeight=1.-smoothstep(.55,2.4,fwidth(fibreAngle)*69.);
+    float irisGrain=.39+.25*cos(fibreAngle*17.)+.22*fibers+.14*branching*fineWeight;
+    float innerRidge=exp(-abs(irisRadius-.52-.023*cos(irisAngle*13.))*12.);
+    vec3 iris=mix(vec3(.115,.013,.032),vec3(.48,.175,.107),irisGrain);
+    iris+=innerRidge*vec3(.18,.066,.039)*(.44+.56*fibers);
+    float limbus=smoothstep(.77,.955,irisRadius);
+    iris=mix(iris,vec3(.034,.009,.018),limbus*.95);
     float pupilRadius=mix(.32,.43,wrath);
     float pupil=1.-smoothstep(pupilRadius-.025,pupilRadius+.025,irisRadius);
     iris=mix(iris,vec3(.001,.0003,.002),pupil);
-    iris+=exp(-length((irisPoint-vec2(-.26,.30))*vec2(1.2,1.7))*30.)*vec3(.98,.87,.80);
-    iris+=exp(-length(irisPoint-vec2(.28,-.30))*53.)*vec3(.25,.09,.09);
+    vec2 glint=rot(-.34)*(irisPoint-vec2(-.30,.34));
+    iris+=exp(-dot(glint*vec2(9.,15.),glint*vec2(9.,15.)))*vec3(.84,.77,.68);
+    iris+=exp(-length(irisPoint-vec2(-.11,.48))*39.)*vec3(.34,.24,.20);
+    iris+=exp(-abs(irisRadius-.78)*31.)*smoothstep(.1,.76,-irisPoint.y)*vec3(.12,.044,.038);
     vec3 livingEye=mix(sclera,iris,1.-smoothstep(.985,1.02,irisRadius));
     float veins=bloodVeins(p-vec2(0.,.024),wrath)*smoothstep(1.02,1.10,irisRadius);
     livingEye=mix(livingEye,vec3(.46,.003,.019),veins*(.72+.28*wrath));
     result=mix(result,livingEye,eyeMask*presence);
-    result+=(lid*vec3(.50,.065,.082)+rim*vec3(.055,.012,.023))*presence*drawn;
+    float flesh=exp(-pow(lidDistance*41.,2.))*extent;
+    float wetline=exp(-abs(lowerDistance+.008)*266.)*extent*opening;
+    result+=(lid*vec3(.30,.054,.067)+flesh*vec3(.10,.016,.023)
+        +rim*vec3(.065,.016,.022)+wetline*vec3(.39,.24,.21))*presence*drawn;
     // Engraved brow ridges draw down in the final act; no concentric data rings.
     vec2 brow=vec2(abs(p.x),p.y);
-    float browDistance=sdLine(brow,vec2(.09,.405-wrath*.07),vec2(.54,.245));
+    float browDistance=abs(brow.y-(.38-.60*pow(brow.x,1.8)-wrath*.087*(1.-clamp(brow.x/.6,0.,1.))));
+    browDistance+=max(0.,brow.x-.54)*1.4;
     result+=exp(-browDistance*160.)*vec3(.29,.022,.038)*presence*smoothstep(78.,110.,Age);
     // Discrete ember filaments drift between star points, never Matrix columns.
     vec2 fireUV=p*vec2(4.0,2.8)+vec2(0.,-Clock*.018);
     float dust=stars(fireUV,43.);
     float dustMask=smoothstep(.72,1.0,radius)*(1.-smoothstep(1.55,2.10,radius));
     result+=dust*vec3(.44,.09,.065)*dustMask*presence*drawn*.32;
-    result+=Impact*vec3(.14,.008,.025)*sky;
+    result+=Impact*vec3(.14,.008,.025)*sky*framing;
     return result;
 }
 float bookWaveAge(){
@@ -748,20 +835,21 @@ vec4 longhuanMountains(vec3 ray){
     vec2 direction=normalize(ray.xz);
     float x=atan(direction.x*forward.y-direction.y*forward.x,dot(direction,forward));
     float y=ray.y/max(.12,length(ray.xz));
-    // A distant, low horizon backdrop leaves the eye and seal as the subject.
-    // Compress angular elevation, keeping the authored rock silhouette intact.
-    float atlasY=1.-(y/.26+.10)/1.25;
-    if(atlasY<0.||atlasY>1.)return vec4(0.);
-    // An original baked valley replaces the former repeated narrow peaks.
-    // Small overlapping ranges sit beneath the seal and lead to a low centre.
-    vec4 range=texture(CrimsonSampler,vec2(x/(2.*PI)+.5,atlasY));
-    range.rgb*=vec3(.72,.58,.66);
+    if(y>.25||y<-.34)return vec4(0.);
+    float broadHaze=exp(-abs(y+.026)*11.)*.62*smoothstep(-.34,-.21,y);
+    float lowCloud=noise(vec2(x*18.+Clock*.007,y*10.));
+    vec3 mist=mix(vec3(.045,.022,.028),vec3(.093,.047,.050),lowCloud);
+    float atlasY=1.-((y+.012)/.20+.12)/1.25;
+    float baseFade=smoothstep(-.040,.010,y);
+    vec4 range=texture(CrimsonSampler,vec2(x/(2.*PI)+.5,clamp(atlasY,0.,1.)));
+    range.a*=baseFade*smoothstep(-.015,.025,atlasY);
+    vec3 rock=range.rgb*vec3(.59,.49,.51);
+    rock=mix(rock,mist,(1.-smoothstep(-.037,.066,y))*.72);
     float delayed=bookWaveAge()-(1.25+abs(x)*.70);
     float response=step(0.,delayed)*exp(-max(0.,delayed)*.65);
-    range.rgb+=response*vec3(.065,.011,.016)*(.25+range.rgb*2.);
-    range.rgb+=exp(-abs(y-.009)*110.)*vec3(.16,.041,.052)
-        *(.25+.75*noise(vec2(x*21.,3.)));
-    return range;
+    rock+=response*vec3(.041,.010,.013)*(.25+rock*2.);
+    float alpha=range.a+(1.-range.a)*broadHaze;
+    return vec4((rock*range.a+mist*broadHaze*(1.-range.a))/max(alpha,.001),alpha);
 }
 // Cangsheng's day realm is independent of both the crimson and stellar scenes.
 // Bounded analytical ridges, no ray marching and no generated world chunks.
@@ -806,96 +894,93 @@ vec4 crystalRange(float azimuth,float elevation,float layer){
     return vec4(stone,mask);
 }
 vec3 cangshengSky(vec3 ray){
-    float h=clamp(ray.y*.72+.34,0.,1.);
-    vec3 color=mix(vec3(.98,.84,.91),vec3(.59,.73,.94),pow(h,.72));
-    vec3 lightDir=normalize(vec3(-.45,.41,-.78));
+    vec2 forward=normalize((Eye-PlanetAnchor).xz+vec2(.00001,0.));
+    vec2 side=vec2(-forward.y,forward.x);
+    vec3 lightDir=normalize(vec3(forward.x*.82-side.x*.49,.62,forward.y*.82-side.y*.49));
+    float height=clamp(ray.y*.85+.22,0.,1.);
+    vec3 color=mix(vec3(.98,.86,.91),vec3(.57,.74,.96),pow(height,.67));
     float sun=max(0.,dot(ray,lightDir));
-    color+=pow(sun,14.)*vec3(.14,.09,.075);
-    color=mix(color,vec3(1.,.96,.91),pow(sun,240.)*.9);
-    vec2 cloudUV=ray.xz/max(.13,abs(ray.y))*.44;
-    float clouds=fbm(cloudUV+vec2(Clock*.008,0.));
-    float puff=smoothstep(.38,.72,clouds)*smoothstep(-.04,.34,ray.y);
-    color=mix(color,vec3(.99,.93,.98),puff*.78);
-    vec2 forward=normalize((Eye-Ground).xz);
-    vec2 direction=normalize(ray.xz);
-    float azimuth=atan(direction.x*forward.y-direction.y*forward.x,dot(direction,forward));
-    float elevation=ray.y/max(.15,length(ray.xz));
-    // Original Blender dream realm: near gardens, middle cliff arcades and
-    // distant sanctuary islands. Linear slope spans +1.15 to -.35; preserve
-    // its authored elevation instead of flattening the architecture.
-    float mountainRise=max(.025,smoothstep(8.,52.,Age));
-    float atlasY=1.-(elevation/mountainRise+.35)/1.50;
-    if(atlasY>=0.&&atlasY<=1.){
-        vec4 mountains=texture(LandscapeSampler,vec2(azimuth/(2.*PI)+.5,atlasY));
-        vec3 hazed=mix(mountains.rgb,vec3(.89,.86,.96),.055);
-        color=mix(color,hazed,mountains.a*smoothstep(8.,22.,Age));
+    color=mix(color,vec3(1.,.94,.81),pow(sun,11.)*.54);
+    color=mix(color,vec3(1.,.99,.92),smoothstep(.9983,.99925,sun)*.93);
+
+    vec2 direction=normalize(ray.xz+vec2(.00001,0.));
+    float azimuth=atan(dot(direction,side),dot(direction,forward));
+    float elevation=ray.y/max(.18,length(ray.xz));
+    float cloudNoise=fbm(vec2(azimuth*2.4,elevation*3.4)+vec2(Clock*.004,12.));
+    float wisps=smoothstep(.40,.70,cloudNoise)*smoothstep(-.13,.19,elevation);
+    color=mix(color,vec3(1.,.94,.96),wisps*.70);
+    float atmospheric=exp(-pow((elevation+.008)*11.,2.));
+    color=mix(color,vec3(.94,.87,.96),atmospheric*.53);
+
+    // The panorama is a low ambient ridge behind the nearer 3D cliffs.
+    float ridgeY=1.-(elevation+.35)/.80;
+    if(ridgeY>=0.&&ridgeY<=1.){
+        vec4 mountains=texture(LandscapeSampler,vec2(azimuth/(2.*PI)+.5,ridgeY));
+        vec3 ridge=mix(mountains.rgb,vec3(.84,.81,.94),.71);
+        color=mix(color,ridge,mountains.a*.37*smoothstep(12.,42.,Age));
     }
-    // Sparse moving petals and tiny sun glints; no star field or black filter.
-    vec2 cellUV=vec2(azimuth*18.,elevation*18.+Clock*.06);
-    vec2 cell=floor(cellUV),q=fract(cellUV)-.5;
-    float drift=sin(Clock*.7+hash(cell)*6.28)*.18;
-    q.x+=drift;
-    float petal=exp(-dot(q*vec2(36.,22.),q*vec2(36.,22.)))*step(.82,hash(cell+31.));
-    color+=petal*vec3(.13,.07,.11);
     return color;
 }
-vec3 cangshengGround(vec3 at,vec3 ray){
+vec3 cangshengGround(vec3 at,vec3 ray,vec3 surfaceNormal){
     vec2 p=at.xz-Ground.xz;
-    float r=length(p);
-    // The dream takes over solid ground as weathered ivory plates over a deep
-    // violet fault. A fixed height atlas bounds the relief work; there is no
-    // reflected sky, animated water or per-pixel unbounded ray march here.
-    vec2 base=rot(.37)*(p/24.);
-    vec2 view=rot(.37)*ray.xz/max(.22,abs(ray.y));
-    view*=min(1.,4.0/max(.001,length(view)));
-    float rupture=smoothstep(82.,154.,Age);
-    float relief=mix(.45,1.65,rupture);
-    vec2 shift=view*(relief/24.);
-    float steps=VisualQuality<1.5?5.:8.;
-    float low=0.,high=1.;
-    for(int i=0;i<8;i++){
-        if(float(i)>=steps)break;
-        float d=(float(i)+1.)/steps;
-        float h=texture(CrimsonGroundSampler,fract(base+shift*d)).a;
-        float surface=1.-smoothstep(.02,.96,h);
-        if(d>=surface){high=d;break;}low=d;
+    float radius=length(p);
+    vec2 plane=(transpose(terrainFrame(surfaceNormal))*(at-Ground)).xz;
+    float pasture=smoothstep(.30,.90,surfaceNormal.y);
+    // A continuous world-space pixel grid keeps the new pasture still as the camera moves.
+    vec2 tile=(floor((plane+vec2(.013,.037))*8.)+.5)/8.;
+    float patch=noise(tile*.115)+.23*noise(tile*.55);
+    float strata=noise(vec2(tile.x*.41,tile.y*1.08))+.15*noise(tile*2.);
+    float grain=noise(tile*4.3);
+    vec3 shale=mix(vec3(.65,.57,.71),vec3(.94,.85,.82),smoothstep(.30,.84,strata));
+    vec3 leaf=mix(vec3(.49,.61,.57),vec3(.81,.84,.65),smoothstep(.21,.77,strata));
+    if(pasture<1.){
+        vec2 bedding=vec2(dot(tile,vec2(.66,.47)),at.y-Ground.y);
+        float band=noise(bedding*vec2(.28,2.4));
+        vec3 cliff=mix(vec3(.43,.36,.54),vec3(.78,.69,.75),smoothstep(.21,.81,.70*band+.30*strata));
+        shale=mix(cliff,shale,pasture);
     }
-    for(int i=0;i<2;i++){
-        float d=(low+high)*.5;
-        float h=texture(CrimsonGroundSampler,fract(base+shift*d)).a;
-        if(d>=1.-smoothstep(.02,.96,h))high=d;else low=d;
-    }
-    vec2 uv=base+shift*((low+high)*.5);
-    vec4 stone=texture(CrimsonGroundSampler,fract(uv));
-    vec2 texel=vec2(1./1024.,0.);
-    float hx=texture(CrimsonGroundSampler,fract(uv+texel)).a-texture(CrimsonGroundSampler,fract(uv-texel)).a;
-    float hz=texture(CrimsonGroundSampler,fract(uv+texel.yx)).a-texture(CrimsonGroundSampler,fract(uv-texel.yx)).a;
-    vec3 normal=normalize(vec3(-hx*(relief*1024./48.),1.,-hz*(relief*1024./48.)));
-    vec3 light=normalize(vec3(-.48,.78,-.42));
-    float diffuse=.36+.64*max(0.,dot(normal,light));
-    float strata=dot(stone.rgb,vec3(.24,.55,.21));
-    vec3 ivory=mix(vec3(.44,.39,.56),vec3(.90,.84,.87),smoothstep(.07,.57,strata));
-    // Muted lichen and exposed pale edges link this material to the cliffs.
-    float moss=smoothstep(.64,.82,noise(p*.19+11.))*smoothstep(.58,.88,stone.a);
-    ivory=mix(ivory,vec3(.48,.58,.47),moss*.38);
-    vec3 rock=ivory*diffuse*(.45+.55*stone.a);
-    float cavity=1.-smoothstep(.08,.48+rupture*.10,stone.a);
-    float face=smoothstep(.045,.19,stone.a)*(1.-smoothstep(.43,.69,stone.a));
-    rock=mix(rock,vec3(.085,.055,.145)+face*vec3(.13,.10,.20),cavity*.94);
-    float deep=1.-smoothstep(.02,.16,stone.a);
-    float pulse=step(160.,Age)*exp(-max(0.,Age-160.)*.055);
-    rock+=deep*vec3(.15,.095,.24)*(.35+.65*rupture+pulse*.55);
-    float front=(Age-160.)*3.2;
-    float wave=step(160.,Age)*exp(-pow((r-front)/1.8,2.))*(1.-smoothstep(180.,204.,Age));
-    rock+=wave*(.10+.35*cavity)*vec3(.30,.23,.38);
-    float dust=stars(p*.16+vec2(Clock*.003,0.),47.);
-    rock+=dust*deep*vec3(.15,.12,.20)*rupture;
-    return mix(rock,vec3(.62,.57,.71),smoothstep(32.,102.,r)*.35);
+    vec3 rock=mix(shale,leaf,smoothstep(.59,.73,patch)*mix(.24,1.,pasture))*(.95+.09*grain);
+    // Sparse square petals mark the moss; dissolve their sub-pixel detail in the distance.
+    float petal=step(.74,patch)*step(.975,hash(floor(tile*4.)));
+    rock=mix(rock,vec3(.96,.76,.83),petal*.65*pasture*(1.-smoothstep(18.,40.,length(at))));
+
+    const float contact=160.;
+    float elapsed=max(0.,Age-contact);
+    float propagation=min(33.,2.8+elapsed*2.4);
+    float front=1.-smoothstep(propagation-1.8,propagation+.4,radius);
+    float seal=1.-smoothstep(173.,210.,Age);
+    float rupture=step(contact,Age)*front*seal;
+    // Each sector has its own crooked main fracture and a shorter fork.
+    float angular=(atan(p.y,p.x)/6.2831853+.5)*9.;
+    float sector=floor(angular);
+    float wobble=.16*sin(radius*.72+sector*3.21)+.11*sin(radius*1.8+sector);
+    float offset=fract(angular)-.5-wobble;
+    float reach=10.+19.*hash(vec2(sector,13.));
+    float branchStart=3.+8.*hash(vec2(sector,39.));
+    float branchDist=abs(offset-(radius-branchStart)*(.052+.024*cos(sector)));
+    float branch=branchDist+max(0.,branchStart-radius)*.25+max(0.,radius-branchStart-9.)*.12;
+    float radial=min(abs(offset),branch)*max(.45,radius*.698);
+    radial+=smoothstep(reach-1.3,reach+2.,radius)*1.9;
+    float ringPhase=radius*.57+noise(p*.44)*.68;
+    float concentric=abs(fract(ringPhase)-.5)*1.61+.11;
+    concentric+=smoothstep(.16,.56,noise(p*.52+2.))*1.7;
+    float distanceToCrack=min(radial,concentric);
+    float width=rupture*(.22+.26*hash(vec2(sector,31.)));
+    float aa=min(.35,max(.032,fwidth(distanceToCrack)*.64));
+    float fracture=(1.-smoothstep(width,width+aa,distanceToCrack))*min(1.,rupture*5.);
+    float bevel=(1.-smoothstep(width+.08,width+.42+aa,distanceToCrack))*rupture*(1.-fracture);
+    rock=mix(rock,vec3(1.,.84,.78),bevel*.72);
+    rock=mix(rock,vec3(.21,.13,.29)+vec3(.12,.05,.11)*exp(-elapsed*.16),fracture*.94);
+
+    float wave=step(contact,Age)*exp(-pow((radius-propagation)/1.65,2.))*exp(-elapsed*.20);
+    float lowView=1.-smoothstep(.17,.65,abs(ray.y));
+    rock+=wave*vec3(.33,.20,.20)*(.6+.4*lowView);
+    return mix(rock,vec3(.73,.68,.82),smoothstep(37.,102.,radius)*.39);
 }
 // Sword covenant deliberately owns its material and storm. It never enters
 // the codex, astral-clock or axolotl branches below.
-vec3 swordGround(vec3 at,vec3 ray){
-    vec2 p=at.xz-Ground.xz;
+vec3 swordGround(vec3 at,vec3 ray,vec3 surfaceNormal){
+    vec2 p=(transpose(terrainFrame(surfaceNormal))*(at-Ground)).xz;
     vec2 broken=fracture(p*.32);
     float split=1.-smoothstep(.013,.071,broken.x);
     float lip=1.-smoothstep(.065,.15,broken.x);
@@ -903,11 +988,16 @@ vec3 swordGround(vec3 at,vec3 ray){
     float plate=noise(p*.24+broken.y*19.);
     vec3 stone=mix(vec3(.058,.067,.079),vec3(.145,.153,.158),plate);
     stone*=.68+.32*grit;
+    float cliff=1.-smoothstep(.25,.88,surfaceNormal.y);
+    if(cliff>0.){
+        float seam=noise(vec2(dot(p,vec2(.43,.30)),(at.y-Ground.y)*2.1));
+        stone*=1.+cliff*(seam-.36)*.65;
+    }
     stone=mix(stone,vec3(.009,.012,.018),split*.90);
     stone+=lip*(1.-split)*vec3(.085,.082,.071);
     float glow=split*(.32+.40*smoothstep(20.,65.,Age));
     float pulse=step(144.,Age)*exp(-max(0.,Age-144.)*.10);
-    float range=length(p);
+    float range=length((at-Ground).xz);
     float wave=step(144.,Age)*exp(-pow((range-(Age-144.)*.68)/1.6,2.));
     stone+=glow*vec3(.22,.135,.043)+pulse*split*vec3(.35,.22,.07);
     stone+=wave*vec3(.29,.19,.06);
@@ -943,62 +1033,51 @@ void main(){
     vec3 ray=normalize(mat3(CameraRotation)*local.xyz);
     vec3 right=normalize(mat3(CameraRotation)*vec3(1,0,0));
     vec3 up=normalize(mat3(CameraRotation)*vec3(0,1,0));
-    float originalDepth=texture(DepthSampler,uv).r;
-    vec3 surface=surfaceAt(uv);
-    vec3 surfaceNormal=normalize(cross(dFdx(surface),dFdy(surface)));
-    if(dot(surfaceNormal,ray)>0.)surfaceNormal=-surfaceNormal;
-    float topFace=smoothstep(.55,.90,surfaceNormal.y);
-    float opaque=1.-step(.999995,originalDepth);
-    if(Mode>2.5){
-        vec3 original=texture(DiffuseSampler,uv).rgb;
-        float reveal=clamp(Takeover*Domain,0.,1.);
-        if(TerrainPass>.5){
-            float extent=1.-smoothstep(70.,104.,length(surface.xz-Ground.xz));
-            float height=1.-smoothstep(8.,22.,abs(surface.y-Ground.y));
-            float mask=topFace*opaque*height*extent*reveal;
-            if(mask>.0001)original=mix(original,swordGround(surface,ray),mask);
-        }else{
-            float sky=smoothstep(.99996,.999995,originalDepth);
-            if(sky*reveal>.0001)original=mix(original,swordSky(ray),sky*reveal);
-            vec3 steel=original*vec3(.70,.79,.89);
-            original=mix(original,steel,reveal*.30*(1.-topFace*opaque));
-        }
-        fragColor=vec4(clamp(original,0.,1.),1.);return;
-    }
-    if(Mode>1.5){
-        vec3 original=texture(DiffuseSampler,uv).rgb;
-        float reveal=clamp(Takeover*Domain,0.,1.);
-        if(TerrainPass>.5){
-            float extent=1.-smoothstep(80.,112.,length(surface.xz-Ground.xz));
-            float height=1.-smoothstep(8.,22.,abs(surface.y-Ground.y));
-            float mask=topFace*opaque*height*extent*reveal;
-            if(mask>.0001)original=mix(original,cangshengGround(surface,ray),mask);
-        }else{
-            float sky=smoothstep(.99996,.999995,originalDepth);
-            if(sky*reveal>.0001)original=mix(original,cangshengSky(ray),sky*reveal);
-            vec3 pastel=original*vec3(1.025,.98,1.015)+vec3(.022,.014,.024);
-            original=mix(original,pastel,reveal*.18*(1.-topFace*opaque));
-        }
-        fragColor=vec4(clamp(original,0.,1.),1.);return;
-    }
+    ivec2 depthSize=textureSize(DepthSampler,0);
+    ivec2 pixel=clamp(ivec2(uv*vec2(depthSize)),ivec2(0),depthSize-1);
+    float depth=texelFetch(DepthSampler,pixel,0).r;
+    float sky=step(1.,depth);
+    vec3 surface=surfaceAt((vec2(pixel)+.5)/vec2(depthSize),depth);
+    float range=length(surface.xz-Ground.xz);
+    float extent=Mode>2.5?1.-smoothstep(70.,104.,range):1.-smoothstep(80.,112.,range);
+    float takeover=(Mode>.5 && Mode<1.5)?max(Takeover,smoothstep(3.,38.,Age)):Takeover;
+    float reveal=clamp(takeover*Domain,0.,1.);
+    float coverage=(1.-sky)*extent*reveal;
     if(TerrainPass>.5){
         vec3 original=texture(DiffuseSampler,uv).rgb;
-        float range=length(surface.xz-Ground.xz);
-        float extent=1.-smoothstep(80.,112.,range);
-        float height=1.-smoothstep(8.,22.,abs(surface.y-Ground.y));
-        float takeover=astral?max(Takeover,smoothstep(3.,38.,Age)):Takeover;
-        float reveal=clamp(takeover*Domain,0.,1.);
-        float mask=topFace*opaque*height*extent*reveal;
-        if(mask<.0001){fragColor=vec4(original,1.);return;}
-        vec3 material=FloorStyle>.5?waterGround(surface,ray):crackedGround(surface,ray);
-        if(!astral&&FloorStyle<.5){
+        if(coverage<.0001){fragColor=vec4(original,1.);return;}
+        vec3 n=terrainNormal(pixel,depthSize,surface,depth,ray);
+        vec3 material;
+        if(Mode>2.5)material=swordGround(surface,ray,n);
+        else if(Mode>1.5)material=cangshengGround(surface,ray,n);
+        else if(FloorStyle>.5)material=waterGround(surface,ray,n);
+        else{
+            material=crackedGround(surface,ray,n);
             float after=bookWaveAge();
             float front=after*2.8;
             float ring=exp(-pow((range-front)/.9,2.))*step(0.,after)*(1.-smoothstep(6.,10.,after));
             material+=ring*vec3(.13,.010,.021);
         }
-        // At full takeover mask=1: no original block texture survives.
-        fragColor=vec4(mix(original,material,mask),1.);return;
+        fragColor=vec4(mix(original,material,coverage),1.);return;
+    }
+    // A later entity can occlude the painted rock at this pixel. Keep its own
+    // color grading and leave the already-shaded terrain behind it alone.
+    float painted=0.;
+    if(coverage>.0001 && TerrainDepthReady>.5 && texelFetch(TerrainDepthSampler,pixel,0).r==depth)
+        painted=coverage;
+    if(Mode>2.5){
+        vec3 original=texture(DiffuseSampler,uv).rgb;
+        if(sky*reveal>.0001)original=mix(original,swordSky(ray),sky*reveal);
+        vec3 steel=original*vec3(.70,.79,.89);
+        original=mix(original,steel,reveal*.30*(1.-painted));
+        fragColor=vec4(clamp(original,0.,1.),1.);return;
+    }
+    if(Mode>1.5){
+        vec3 original=texture(DiffuseSampler,uv).rgb;
+        if(sky*reveal>.0001)original=mix(original,cangshengSky(ray),sky*reveal);
+        vec3 pastel=original*vec3(1.025,.98,1.015)+vec3(.022,.014,.024);
+        original=mix(original,pastel,reveal*.18*(1.-painted));
+        fragColor=vec4(clamp(original,0.,1.),1.);return;
     }
     vec3 billboardNormal=normalize(cross(right,up));
     float denom=dot(ray,billboardNormal);float plane=dot(Eye,billboardNormal)/denom;
@@ -1018,14 +1097,12 @@ void main(){
         warped=Lens.xy+rot(torque)*(dv*(1.+deflect*Domain));
     }
     vec3 scene=texture(DiffuseSampler,clamp(warped,vec2(.001),vec2(.999))).rgb;
-    float depth=texture(DepthSampler,uv).r;
-    float sky=smoothstep(.99996,.999995,depth);
     float luma=dot(scene,vec3(.2126,.7152,.0722));
     float stopped=smoothstep(43.5,44.,Age)*(1.-smoothstep(162.,172.,Age));
     vec3 graded=astral?mix(scene,vec3(luma)*vec3(.62,.64,.76),stopped*.94):mix(scene,scene*vec3(.92,.26,.33)+vec3(luma*.11,.002,.008),.64);
     graded*=1.-(astral?.30:.08)*Takeover*Domain;
     // Preserve the saturated floor materials produced before entity rendering.
-    scene=mix(scene,graded,Domain*(1.-topFace*opaque*Takeover));
+    scene=mix(scene,graded,Domain*(1.-painted));
     float skyPresence=astral?max(Takeover,smoothstep(3.,38.,Age)):Takeover;
     // Reject terrain before the celestial query. The floor pass already traced
     // its reflected sky; it must not pay for a second invisible forward query.
@@ -1033,15 +1110,12 @@ void main(){
         vec3 background=astral?astralSky(ray,vec3(0.)):cosmos(ray,false);
         scene=mix(scene,background,sky*skyPresence*Domain);
     }
-    if(!astral&&visible){
-        scene=crimsonCovenant(scene,p,ray,sky);
-    }
-    // Solid BOOK mountains sit before the sky seal, behind real terrain and
-    // entities. Keeping this after the covenant prevents it glazing the cliffs.
+    // The low range dissolves into haze behind the sky seal and real terrain.
     if(!astral&&sky*Takeover*Domain>.001){
         vec4 mountains=longhuanMountains(ray);
         scene=mix(scene,mountains.rgb,mountains.a*sky*Takeover*Domain);
     }
+    if(!astral&&visible)scene=crimsonCovenant(scene,p,ray,sky);
     float vignette=smoothstep(.3,.78,length(uv-.5));scene*=1.-vignette*Domain*Takeover*.16;
     fragColor=vec4(clamp(scene,0.,1.),1.);
 }

@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.107'
 }
 
-version = '1.21.1-1.3.5'
+version = '1.21.1-1.3.6-beta.6'
 group = 'com.twoi.combatdoll'
 base { archivesName = '2i-Doll' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
@@ -18,6 +18,10 @@ sourceSets.main.resources.exclude 'assets/lonya/**', 'assets/lonya_plush/**',
 // directories. Its saved registry names still resolve via LegacyChuanshouAliases.
 sourceSets.main.java.exclude 'com/customdoll/chuanshou/**'
 sourceSets.main.resources.exclude 'assets/chuanshou/**', 'data/chuanshou/**', 'chuanshou.mixins.json'
+// Baimo is retired. Old saves resolve only to inert native data carriers;
+// exclude both sources and stale output so an incremental build cannot revive it.
+sourceSets.main.java.exclude 'com/customdoll/baimo/**'
+sourceSets.main.resources.exclude 'assets/baimo/**', 'data/baimo/**', 'baimo.mixins.json'
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 tasks.withType(AbstractArchiveTask).configureEach {
     preserveFileTimestamps = false
@@ -34,7 +38,6 @@ repositories {
 
 def withStretcher = providers.gradleProperty('combatWithStretcher').isPresent()
 def withLonghuan = providers.gradleProperty('combatWithLonghuan').isPresent()
-def withXiaoxiao = providers.gradleProperty('combatWithXiaoxiao').isPresent()
 def companionTests = providers.gradleProperty('companionTests').isPresent()
 def standaloneTests = providers.gradleProperty('standaloneTests').isPresent()
 def standaloneMinimal = standaloneTests && !providers.gradleProperty('standaloneOptionalTests').isPresent()
@@ -139,6 +142,12 @@ tasks.named('jar') {
 // Both retired Lonya exports are archived outside the source sets. Explicitly
 // exclude stale incremental output from production and private regression JARs.
 tasks.withType(Jar).configureEach {
+    exclude 'com/customdoll/xiaoxiao/**', 'assets/xiaoxiao/**', 'data/xiaoxiao/**', 'xiaoxiao.mixins.json'
+    exclude 'com/twoi/combatdoll/mixin/XiaoxiaoCombatMixin.class', 'com/twoi/combatdoll/mixin/XiaoxiaoPoseMixin.class'
+    exclude 'com/customdoll/baimo/**'
+    exclude 'assets/baimo/**'
+    exclude 'data/baimo/**'
+    exclude 'baimo.mixins.json'
     // Retired r40 import: guard against stale incremental output after source rollback.
     exclude 'com/customdoll/piston/work/**'
     exclude 'com/customdoll/piston/held/**'

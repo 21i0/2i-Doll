@@ -28,7 +28,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 
-/** Actual client use, pet tracking, independent shaders, XiaoXiao passenger and flute lifecycle. */
+/** Actual client use, pet tracking, independent shaders, Magua passenger and flute lifecycle. */
 @EventBusSubscriber(modid=TwoICombatDollMod.MODID,value=Dist.CLIENT)
 public final class AxolotlClientChecks {
     private static int ticks,phase,wait,round,startFloor,maxVertices;
@@ -96,7 +96,7 @@ public final class AxolotlClientChecks {
                 float age=pet.attackAge(mc.getTimer().getGameTimeDeltaPartialTick(true));
                 if(age>=0&&age<220){
                     seen=true;maxVertices=Math.max(maxVertices,TwoIArcanaRenderer.lastVertices());
-                    String label=round==0?"titan":"xiaoxiao";
+                    String label=round==0?"titan":"magua";
                     if(age>=32){look(mc,180,-18);}
                     for(int mark:new int[]{18,40,62,84,98,108,124,138,150,161,174,200})
                         if(age>=mark&&age<mark+4)captureOnce(mc,label+"-stage-"+mark);
@@ -118,7 +118,7 @@ public final class AxolotlClientChecks {
                     check(AxolotlDreamScene.frames()>20,"real crystal stage was rendered");
                     check(maxVertices>1000&&maxVertices<140000,"bounded detailed scene geometry "+maxVertices);
                     check(GL11.glGetError()==GL11.GL_NO_ERROR,"valid GL state");
-                    captureOnce(mc,(round==0?"titan":"xiaoxiao")+"-after");
+                    captureOnce(mc,(round==0?"titan":"magua")+"-after");
                     phase=5;wait=0;server(mc,()->finishAttack(mc));
                 }return;
             }
@@ -131,9 +131,9 @@ public final class AxolotlClientChecks {
                 }
                 server(mc,()->{
                     var owner=owner(mc);owner.connection.teleport(serverDoll.getX(),serverDoll.getY(),serverDoll.getZ()+2,180,0);
-                    try{check((Boolean)serverDoll.getClass().getMethod("reclaim",net.minecraft.world.entity.player.Player.class).invoke(serverDoll,owner),"actual XiaoXiao reclaim");}
+                    try{check((Boolean)serverDoll.getClass().getMethod("reclaim",net.minecraft.world.entity.player.Player.class).invoke(serverDoll,owner),"actual Magua reclaim");}
                     catch(ReflectiveOperationException e){throw new AssertionError(e);}
-                    check(serverPet.isRemoved(),"mount retired when XiaoXiao reclaimed");ready.set(4);
+                    check(serverPet.isRemoved(),"mount retired when Magua reclaimed");ready.set(4);
                 });phase=8;wait=0;return;
             }
             if(phase==6){
@@ -144,9 +144,9 @@ public final class AxolotlClientChecks {
                     var owner=owner(mc);ItemStack returned=ItemStack.EMPTY;
                     for(var s:owner.getInventory().items)if(s.is(TwoICombatDollMod.AXOLOTL.get())){check(returned.isEmpty(),"only one returned pet");returned=s;}
                     check(!returned.isEmpty()&&Objects.equals(weaponIdentity,WeaponData.identity(returned)),"flute preserves pet identity");
-                    var type=BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse("xiaoxiao:xiaoxiao_doll"));
-                    serverDoll=(LivingEntity)type.create(owner.serverLevel());check(serverDoll instanceof DollCombatAccess,"optional XiaoXiao bridge active");
-                    try{serverDoll.getClass().getMethod("initialize",UUID.class,ItemStack.class).invoke(serverDoll,owner.getUUID(),new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("xiaoxiao:xiaoxiao_doll"))));}
+                    var type=BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse("magua:magua_doll"));
+                    serverDoll=(LivingEntity)type.create(owner.serverLevel());check(serverDoll instanceof DollCombatAccess,"optional Magua bridge active");
+                    try{serverDoll.getClass().getMethod("initialize",UUID.class,ItemStack.class).invoke(serverDoll,owner.getUUID(),new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("magua:magua_doll"))));}
                     catch(ReflectiveOperationException e){throw new AssertionError(e);}
                     serverDoll.moveTo(.5,100,-1,180,0);owner.serverLevel().addFreshEntity(serverDoll);
                     ItemStack gift=new ItemStack(TwoICombatDollMod.AXOLOTL.get()); // fresh independent pet, no old titan cooldown
@@ -161,13 +161,13 @@ public final class AxolotlClientChecks {
                 if(ready.get()!=3)return;
                 var pet=findAny(mc);
                 if(pet==null||!pet.mountMode()||pet.getPassengers().isEmpty())return;
-                actorId.set(pet.getUUID());captureOnce(mc,"xiaoxiao-real-hopping-mount");
+                actorId.set(pet.getUUID());captureOnce(mc,"magua-real-hopping-mount");
                 if(wait==15){mc.options.hideGui=true;server(mc,()->owner(mc).connection.teleport(serverPet.getX(),serverPet.getY()+.2,serverPet.getZ()+3,180,4));}
-                if(wait>=24&&wait<31){look(mc,180,4);captureOnce(mc,"xiaoxiao-mount-close-front");}
+                if(wait>=24&&wait<31){look(mc,180,4);captureOnce(mc,"magua-mount-close-front");}
                 if(wait==32)server(mc,()->owner(mc).connection.teleport(serverPet.getX()+3,serverPet.getY()+.2,serverPet.getZ(),90,4));
-                if(wait>=40&&wait<47){look(mc,90,4);captureOnce(mc,"xiaoxiao-mount-close-side");}
+                if(wait>=40&&wait<47){look(mc,90,4);captureOnce(mc,"magua-mount-close-side");}
                 if(wait==48)server(mc,()->owner(mc).connection.teleport(serverPet.getX(),serverPet.getY()+.2,serverPet.getZ()-3,0,4));
-                if(wait>=56&&wait<63){look(mc,0,4);captureOnce(mc,"xiaoxiao-mount-close-back");}
+                if(wait>=56&&wait<63){look(mc,0,4);captureOnce(mc,"magua-mount-close-back");}
                 if(wait<70)return;mc.options.hideGui=false;
                 round=1;seen=false;maxVertices=0;phase=4;wait=0;server(mc,()->start(mc,true));return;
             }
@@ -178,7 +178,7 @@ public final class AxolotlClientChecks {
                 CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new)).join();
                 var path=mc.gameDirectory.toPath().resolve("screenshots/axolotl-frame-states.csv");
                 Files.writeString(path,"actor,age,mode,vertices,scene_frames,fps_snapshot\n"+String.join("\n",samples));
-                LogUtils.getLogger().info("CANGSHENG AXOLOTL CLIENT CHECKS PASSED: real client deploy/flute recall, living palm animation, titan and actual XiaoXiao passenger, both complete dream attacks, terrain/sky replacement, GL state, cloud restore, same returned identity, bounded scene geometry; screenshots require independent art review");
+                LogUtils.getLogger().info("CANGSHENG AXOLOTL CLIENT CHECKS PASSED: real client deploy/flute recall, living palm animation, titan and actual Magua passenger, both complete dream attacks, terrain/sky replacement, GL state, cloud restore, same returned identity, bounded scene geometry; screenshots require independent art review");
                 done=true;mc.stop();
             }
         }catch(Throwable error){LogUtils.getLogger().error("CANGSHENG AXOLOTL CLIENT CHECKS FAILED phase="+phase+" round="+round,error);done=true;mc.stop();}
@@ -210,17 +210,7 @@ public final class AxolotlClientChecks {
     private static void server(Minecraft mc,Runnable action){mc.getSingleplayerServer().execute(()->{try{action.run();}catch(Throwable e){failure.set(e);}});}
     private static void captureOnce(Minecraft mc,String name)throws Exception{if(shots.add(name))capture(mc,name);}
     private static void capture(Minecraft mc,String name)throws Exception{
-        if(name.equals("pet-hand-front")){
-            // Authoring receives the exact baked Java landscape, never a
-            // prettier approximation made separately for offline screenshots.
-            Path authoring=mc.gameDirectory.toPath().resolve("screenshots");Files.createDirectories(authoring);
-            for(String lod:new String[]{"HIGH","LOW"}){
-                var field=CangshengAxolotlModel.class.getDeclaredField("RIDGE_"+lod);field.setAccessible(true);
-                Object mesh=field.get(null);var data=mesh.getClass().getDeclaredMethod("data");data.setAccessible(true);
-                Files.writeString(authoring.resolve("cangsheng-ridge-"+lod.toLowerCase(java.util.Locale.ROOT)+".json"),new com.google.gson.Gson().toJson(data.invoke(mesh)));
-            }
-        }
-        if(name.startsWith("pet-hand-")||name.startsWith("xiaoxiao-mount-close-")){
+        if(name.startsWith("pet-hand-")||name.startsWith("magua-mount-close-")){
             int quality=TwoIArcanaRenderer.quality(),actual=CangshengAxolotlModel.lastVertices();
             int limit=quality==1?7000:15000;
             check(actual>0&&actual<limit,"actual rendered guardian geometry "+name+" quality="+quality+" vertices="+actual+" limit="+limit);

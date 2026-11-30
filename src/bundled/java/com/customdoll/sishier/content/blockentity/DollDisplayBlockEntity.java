@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.state.BlockState;
 /** An inert display, not a mob: stores one full stack and never has a server ticker. */
 public final class DollDisplayBlockEntity extends BlockEntity {
     private ItemStack doll = ItemStack.EMPTY;
+    private java.util.UUID dollOwner;
     private boolean spinning;
     private float rotationOffset;
     private long spinStartedAt;
@@ -23,6 +24,7 @@ public final class DollDisplayBlockEntity extends BlockEntity {
 
     public void setDoll(ItemStack stack) {
         doll = stack.is(ModItems.TWO_I_DOLL.get()) ? stack.copyWithCount(1) : ItemStack.EMPTY;
+        dollOwner = com.customdoll.sishier.content.DollOwnership.get(doll);
         setChanged();
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
@@ -32,6 +34,12 @@ public final class DollDisplayBlockEntity extends BlockEntity {
     /** Always copy: pick-block, loot and shift-pickup must not share a mutable stack. */
     public ItemStack copyDoll() {
         return doll.copy();
+    }
+
+    public boolean hasDoll() { return !doll.isEmpty(); }
+
+    public boolean mayUseDoll(net.minecraft.world.entity.player.Player player) {
+        return dollOwner == null || dollOwner.equals(player.getUUID());
     }
 
     public boolean isSpinning() { return spinning; }
@@ -65,6 +73,7 @@ public final class DollDisplayBlockEntity extends BlockEntity {
         ItemStack restored = tag.contains("Doll")
                 ? ItemStack.parseOptional(registries, tag.getCompound("Doll")) : ItemStack.EMPTY;
         doll = restored.is(ModItems.TWO_I_DOLL.get()) ? restored.copyWithCount(1) : ItemStack.EMPTY;
+        dollOwner = com.customdoll.sishier.content.DollOwnership.get(doll);
         spinning = tag.getBoolean("Spinning");
         float angle = tag.getFloat("SpinAngle");
         rotationOffset = Float.isFinite(angle) ? angle % 360 : 0;
@@ -82,3 +91,5 @@ public final class DollDisplayBlockEntity extends BlockEntity {
     }
 
 }
+
+

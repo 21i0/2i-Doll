@@ -3,6 +3,8 @@ package com.twoi.combatdoll.client;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
 import com.twoi.combatdoll.TwoICombatDollMod;
+import com.twoi.combatdoll.combat.TwoIArcanaTimeline;
+import com.twoi.combatdoll.combat.WeaponKind;
 import com.twoi.combatdoll.config.TwoIVisualConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.PostChain;
@@ -18,6 +20,7 @@ public final class ArcanaWorldPass {
     private static PostPass pass;
     private static int width, height, frames, floorFrames, divisor;
     private static boolean failed;
+    private static boolean terrainDepthReady;
     private static float focusX=.5F,focusY=.5F;
     private static final ResourceLocation CLOCK=ResourceLocation.fromNamespaceAndPath(TwoICombatDollMod.MODID,"textures/effect/astral_clock.png");
     private static final ResourceLocation GALAXY=ResourceLocation.fromNamespaceAndPath(TwoICombatDollMod.MODID,"textures/effect/galactic_panorama.png");
@@ -37,8 +40,10 @@ public final class ArcanaWorldPass {
                 chain=new PostChain(mc.getTextureManager(),mc.getResourceManager(),main,
                         ResourceLocation.fromNamespaceAndPath(TwoICombatDollMod.MODID,"shaders/post/two_i_arcana.json"));
                 chain.addTempTarget("world",main.width,main.height);
+                chain.addTempTarget("terrain_depth",main.width,main.height);
                 pass=chain.addPass("two_i_combat_doll:arcana_world",main,chain.getTempTarget("world"),true);
                 pass.addAuxAsset("DepthSampler",main::getDepthTextureId,1,1);
+                pass.addAuxAsset("TerrainDepthSampler",chain.getTempTarget("terrain_depth")::getDepthTextureId,1,1);
                 pass.addAuxAsset("ClockSampler",()->mc.getTextureManager().getTexture(CLOCK).getId(),1024,1024);
                 pass.addAuxAsset("GalaxySampler",()->mc.getTextureManager().getTexture(GALAXY).getId(),2048,1024);
                 pass.addAuxAsset("LandscapeSampler",()->mc.getTextureManager().getTexture(LANDSCAPE).getId(),2048,768);
@@ -50,13 +55,28 @@ public final class ArcanaWorldPass {
             if(width!=main.width||height!=main.height||divisor!=nextDivisor) {
                 width=main.width;height=main.height;divisor=nextDivisor;chain.resize(width,height);
                 chain.getTempTarget("world").resize(Math.max(1,width/divisor),Math.max(1,height/divisor),Minecraft.ON_OSX);
+                terrainDepthReady=false;
+            }
+            // Compare the same full-resolution pixel before and after entities are drawn.
+            // This target is separate from the world pass output and survives its clear.
+            if (terrain) {
+                var snapshot=chain.getTempTarget("terrain_depth");
+                if (main.isStencilEnabled() && !snapshot.isStencilEnabled()) snapshot.enableStencil();
+                snapshot.copyDepthFrom(main);
+                terrainDepthReady=true;
             }
             var fx=pass.getEffect();
+            fx.safeGetUniform("TerrainDepthReady").set(terrainDepthReady?1F:0F);
             fx.safeGetUniform("InvProjection").set(new Matrix4f(event.getProjectionMatrix()).invert());
             fx.safeGetUniform("CameraRotation").set(new Matrix4f(event.getModelViewMatrix()).invert());
             fx.safeGetUniform("Eye").set((float)eye.x,(float)eye.y,(float)eye.z);
             fx.safeGetUniform("Ground").set((float)ground.x,(float)ground.y,(float)ground.z);
             fx.safeGetUniform("PlanetAnchor").set((float)anchor.x,(float)anchor.y,(float)anchor.z);
+            if (terrain && TwoIArcanaRenderer.spellMode == WeaponKind.BOOK.ordinal()) {
+                int wave = TwoIArcanaTimeline.bookSlamAt(age);
+                float elapsed = wave < 0 ? -1 : age - TwoIArcanaTimeline.bookSlamTick(wave);
+                fx.safeGetUniform("BookContact").set((float)anchor.x, (float)anchor.y, (float)anchor.z, elapsed);
+            }
             fx.safeGetUniform("ChargeExtra").set(chargeExtra);
             fx.safeGetUniform("VisualQuality").set((float)TwoIArcanaRenderer.quality());
             if(TwoIArcanaRenderer.spellMode>.5F&&TwoIArcanaRenderer.spellMode<1.5F){
@@ -90,6 +110,7 @@ public final class ArcanaWorldPass {
             RenderSystem.disableBlend();chain.process(0);
             main.bindWrite(true);chain.getTempTarget("world").blitToScreen(width,height);frames++;
             if (terrain) floorFrames++;
+            else terrainDepthReady=false;
         } catch(Exception error) {
             close();failed=true;
             LogUtils.getLogger().error("2i combat doll sky pass disabled until reload; geometry fallback remains",error);
@@ -99,5 +120,5 @@ public final class ArcanaWorldPass {
             RenderSystem.defaultBlendFunc();RenderSystem.disableBlend();RenderSystem.setShaderColor(1,1,1,1);
         }
     }
-    static void close() { if(chain!=null){chain.close();chain=null;} pass=null;width=height=0;failed=false;focusX=focusY=.5F; }
+    static void close() { if(chain!=null){chain.close();chain=null;} pass=null;width=height=0;failed=false;terrainDepthReady=false;focusX=focusY=.5F; }
 }

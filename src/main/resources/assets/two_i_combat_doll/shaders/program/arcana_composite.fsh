@@ -64,16 +64,19 @@ void main(){
     vec2 uv=clamp(texCoord+bend,vec2(.001),vec2(.999));
     // A single short spatial recoil after the slow opening. Five bounded taps
     // converge on the actual spell, rather than shaking the vanilla camera.
-    float zoom=(shock*.025+contact*.034)*Domain*holeFalloff;
+    float bookPeripheral=smoothstep(.10,.34,length(fromFocus));
+    float zoom=(Mode>.5?shock*.025+contact*.034:(shock*.009+contact*.010)*bookPeripheral)*Domain*holeFalloff;
     vec3 scene=texture(DiffuseSampler,uv).rgb*.38;
     scene+=texture(DiffuseSampler,clamp(uv-fromFocus*zoom,vec2(.001),vec2(.999))).rgb*.23;
     scene+=texture(DiffuseSampler,clamp(uv-fromFocus*zoom*2.,vec2(.001),vec2(.999))).rgb*.18;
     scene+=texture(DiffuseSampler,clamp(uv-fromFocus*zoom*3.,vec2(.001),vec2(.999))).rgb*.13;
     scene+=texture(DiffuseSampler,clamp(uv-fromFocus*zoom*4.,vec2(.001),vec2(.999))).rgb*.08;
     scene*=1.-anticipation*.12*Domain;
-    vec2 fringe=normalize(fromFocus+vec2(.0001))*(1.+shock*4.+contact*5.)/InSize*Domain*holeFalloff;
-    scene.r=mix(scene.r,texture(DiffuseSampler,clamp(uv+fringe,vec2(.001),vec2(.999))).r,.42*Domain*holeFalloff);
-    scene.b=mix(scene.b,texture(DiffuseSampler,clamp(uv-fringe,vec2(.001),vec2(.999))).b,.42*Domain*holeFalloff);
+    float fringePixels=Mode>.5?1.+shock*4.+contact*5.:(shock*1.9+contact*2.2)*bookPeripheral;
+    vec2 fringe=normalize(fromFocus+vec2(.0001))*fringePixels/InSize*Domain*holeFalloff;
+    float fringeMix=(Mode>.5?.42:.24)*Domain*holeFalloff;
+    scene.r=mix(scene.r,texture(DiffuseSampler,clamp(uv+fringe,vec2(.001),vec2(.999))).r,fringeMix);
+    scene.b=mix(scene.b,texture(DiffuseSampler,clamp(uv-fringe,vec2(.001),vec2(.999))).b,fringeMix);
     float luma=dot(scene,vec3(.2126,.7152,.0722));
     if(Mode>.5){
         float stopped=smoothstep(44.,49.,Age)*(1.-smoothstep(162.,172.,Age));
@@ -97,10 +100,10 @@ void main(){
         scene+=takeover*vec3(.055,.002,.008)*Domain;
         // Contact gives one ivory-red edge, then immediately returns to the
         // readable claret domain. Repeated slams retain separate silhouettes.
-        scene+=contact*vec3(.065,.013,.017)*(1.-smoothstep(.0,.8,length(fromFocus)))*Domain;
+        scene+=contact*vec3(.039,.009,.013)*(1.-smoothstep(.03,.60,length(fromFocus)))*Domain;
     }
     scene*=1.-edge*(Mode>.5?.24:.12)*Domain;
     vec3 bloom=texture(BloomSampler,texCoord).rgb;
-    scene+=bloom*(.65*Domain+.30*Garden+.28*Impact);
+    scene+=bloom*((Mode>.5?.65:.53)*Domain+.30*Garden+(Mode>.5?.28:.14)*Impact);
     fragColor=vec4(clamp(scene,0.,1.),1.);
 }

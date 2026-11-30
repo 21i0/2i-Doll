@@ -2,6 +2,7 @@
   "required": true,
   "minVersion": "0.8.5",
   "package": "com.customdoll.fenghua.mixin",
+  "plugin": "com.customdoll.fenghua.mixin.FenghuaMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "client": [
     "DollHeldMixin",

@@ -1,7 +1,6 @@
 {
   "replace": false,
   "values": [
-    "baimo:baimo_display",
     "fenghua:fenghua_display",
     "longhuan:longhuan_display",
     "nadir:nadir_display",
@@ -10,7 +9,6 @@
     "qijici:qijici_display",
     "qijiu:qijiu_display",
     "sishier:sishier_display",
-    "xiaoxiao:xiaoxiao_display",
     "piston:piston_display",
     "shaniao:shaniao_display",
     "chuanshuo:chuanshuo_display",
@@ -19,6 +17,7 @@
     "shuangshi:shuangshi_display",
     "qiaotou:qiaotou_display",
     "canmeng:canmeng_display",
-    "yemen:yemen_display"
+    "yemen:yemen_display",
+    "liangying:liangying_display"
   ]
 }

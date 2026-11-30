@@ -106,6 +106,13 @@ public final class DollRenderer extends MobRenderer<DollEntity, DollRenderer.Mod
             float open=DollUmbrellaRenderer.opening(pair.self().id(),pair.leader()
                     && com.customdoll.fenghua.content.DollUmbrellaProtocol.raining(entity.level(),pair),
                     entity.level().getGameTime()+ageInTicks-entity.tickCount);
+            if (entity.workingCrank().isPresent()) {
+                float angle = entity.crankAngle(ageInTicks - entity.tickCount) * Mth.DEG_TO_RAD;
+                leftArm.xRot = -1.45F + Mth.cos(angle) * 0.48F;
+                leftArm.zRot = 0.10F + Mth.sin(angle) * 0.44F;
+                leftArm.yRot = 0.32F;
+                copySkinLayers();
+            }
             if(open>.01F) umbrellaGrip(open);
         }
 

@@ -8,6 +8,7 @@ public interface DollCombatAccess {
     TwoIGrimoireCombat combatState();
     UUID combatOwner();
     boolean combatBusy();
+    default boolean combatEquipmentPaused() { return false; }
     default float combatDamage() { return 24; }
     default int combatTargetLimit() { return TwoIArcanaTimeline.MAX_TARGETS; }
     default WeaponKind combatKind() { return WeaponKind.STAFF; }

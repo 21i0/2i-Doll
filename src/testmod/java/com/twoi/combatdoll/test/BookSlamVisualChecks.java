@@ -87,19 +87,19 @@ final class BookSlamVisualChecks {
         }
         if(age>=86&&age<96&&portals>0&&count>0)emergingPortalWitness.add(label);
         if(age>=96&&age<198){
-            int expectedPortals=TwoIArcanaRenderer.quality()*2+2,expectedCount=expectedPortals*2;
-            check(count==expectedCount,"actual six-sided tube count "+label+" age="+age+" count="+count+" expected="+expectedCount);
+            int quality=TwoIArcanaRenderer.quality();
+            int expectedPortals=quality*2+2,expectedCount=TwoIArcanaTimeline.bookSlamCount();
+            check(count==expectedCount,"one emitted octopus arm per wave "+label+" age="+age+" count="+count+" expected="+expectedCount);
             check(portals==expectedPortals&&portalVertices>0&&portalVertices<=portals*1600,
                     "finite independently emitted dark portal geometry "+label+" age="+age+" portals="+portals+" vertices="+portalVertices);
             check(Float.isFinite(eyeGap)&&eyeGap>=14&&Float.isFinite(rootError)&&rootError<.001F
                             &&Float.isFinite(rootRadiusRatio)&&rootRadiusRatio<.36F,
                     "portal mouths remain detached from the eye and contain their behind-mouth tube roots "+label
                             +" age="+age+" eyeGap="+eyeGap+" rootPlaneError="+rootError+" rootRadiusRatio="+rootRadiusRatio);
-            // Each tube emits twelve sections of six quads plus a closed root.
-            // A short-lived,
-            // eight-segment landing ring adds a bounded number of quad vertices.
-            check(tubeVertices>=count*288&&tubeVertices<=count*320,
-                    "real tube geometry stays within mesh/ring budget "+label+" age="+age+" vertices="+tubeVertices);
+            int[] bodyVertices={640,1040,1680};
+            int[] armBudgets={2100,3000,5100};
+            check(tubeVertices>count*bodyVertices[quality-1]&&tubeVertices<=count*armBudgets[quality-1],
+                    "arm bodies, sculpted suckers and landing geometry stay within their quality budget "+label+" age="+age+" vertices="+tubeVertices);
             check(TwoIArcanaRenderer.lastVertices()<80000,"BOOK complete frame geometry remains bounded");
         }
         if(expectedWave>=0&&age-TwoIArcanaTimeline.bookSlamTick(expectedWave)>=1
@@ -131,7 +131,7 @@ final class BookSlamVisualChecks {
         check(emptyPortalWitness.contains(label)&&emergingPortalWitness.contains(label),
                 "actual portal-only interval precedes tube emergence "+label);
         check(samples.size()>100,"BOOK timeline contains enough actual rendered samples");
-        LogUtils.getLogger().info("BOOK SLAM VISUAL CHECKS PASSED: {} all eight real shared/rendered milestones, 24 windup/contact/rebound original frames, opening/empty/emergence portal stages with actual portal-only witness, detached portal mouths and behind-mouth contained tube roots, front/left/right mountain views, emitted six-sided tube counts and bounded mesh; {} actual tick samples; visual portal occlusion/contact/mountain quality require paired PNG review",label,samples.size());
+        LogUtils.getLogger().info("BOOK SLAM VISUAL CHECKS PASSED: {} all eight real shared/rendered milestones, 24 windup/contact/rebound original frames, opening/empty/emergence portal stages with actual portal-only witness, detached portal mouths and contained arm roots, front/left/right mountain views, eight sculpted octopus arms within quality budget, {} actual tick samples",label,samples.size());
     }
 
     static void awaitWrites(){CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new)).join();}

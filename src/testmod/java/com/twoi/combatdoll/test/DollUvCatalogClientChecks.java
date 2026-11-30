@@ -61,13 +61,17 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Focused real resource/renderer regression. Only compiled with combatTests. */
 @EventBusSubscriber(modid = "two_i_combat_doll", value = Dist.CLIENT)
 public final class DollUvCatalogClientChecks {
-    private static final List<String> NAMES = List.of("two_i_combat_doll", "baimo", "chuanshuo", "fenghua",
+    private static final List<String> NAMES = List.of("two_i_combat_doll", "chuanshuo", "fenghua",
             "longhuan", "luomu", "magua", "shuangshi", "qiaotou", "canmeng", "nadir", "ninxin", "ooolala",
-            "piston", "qijici", "qijiu", "shaniao", "sishier", "xiaoxiao");
+            "piston", "qijici", "qijiu", "shaniao", "sishier", "yemen", "liangying");
     private static final Map<String, String> LUOMU_SHA = Map.of(
             "skin.png", "42e9a4e1619a2b1bcd8ecb9474ddf7d6b333f89da58c88a462a22799ebc35fca",
             "skin_blink_half.png", "aebb7d3002ae45b44c172028fadbc0048f9c56f3a4fe0906a18a2a911753f56c",
             "skin_blink_closed.png", "9d994db5bed67974b2ff0af252cf6e9d1ebaa026c40fa99d20ecc1ab9818467a");
+    private static final Map<String, String> LIANGYING_SHA = Map.of(
+            "skin.png", "c5e4fba950dffbbdf5668a4bb418d87d61a4d704447c3daa7291f2777fd04f80",
+            "skin_blink_half.png", "4743cb40b512d1c2e5808a6ecf46c496b4d1ee2f5a9c3cf768e2ffbbe5f177a5",
+            "skin_blink_closed.png", "7fdfbc2fff9b0161d1a117ffd91773cd1a53a974f168f1a4c242a1a77f02d380");
     private static final AtomicBoolean serverReady = new AtomicBoolean();
     private static final AtomicReference<Throwable> serverFailure = new AtomicReference<>();
     private static int ticks, phase, wait;
@@ -125,6 +129,7 @@ public final class DollUvCatalogClientChecks {
             if (phase == 0) {
                 if (++wait < 25) return;
                 checkLuomuTextures(mc, "before-reload");
+                checkLiangyingTextures(mc, "before-reload");
                 checkAllArmModels(mc, "before-reload");
                 reload = mc.reloadResourcePacks(); phase = 1; wait = 0; return;
             }
@@ -133,6 +138,7 @@ public final class DollUvCatalogClientChecks {
                 reload.join();
                 if (++wait < 5) return;
                 checkLuomuTextures(mc, "after-reload");
+                checkLiangyingTextures(mc, "after-reload");
                 checkAllArmModels(mc, "after-reload");
                 preview = new Preview(); mc.setScreen(preview); phase = 2; return;
             }
@@ -140,7 +146,7 @@ public final class DollUvCatalogClientChecks {
                 check(mc.screen == null, "production renderer preview closes cleanly");
                 check(org.lwjgl.opengl.GL11.glGetError() == org.lwjgl.opengl.GL11.GL_NO_ERROR, "valid final GL state");
                 done = true;
-                LogUtils.getLogger().info("DOLL UV CATALOG CLIENT CHECKS PASSED: 19 production model arm widths 2.25 and sleeve transforms standing/sitting before+after real resource reload; three Luomu source SHA and normalized/dynamic base UV alpha; all 19 actual palm/head/display render APIs and 18 existing companion entity renderers front+back (qijici baseline has no entity), Luomu close front/side/back framebuffer; integrated real Longhuan catalog/deploy/full-bag exactly-once recall; minimal environment");
+                LogUtils.getLogger().info("DOLL UV CATALOG CLIENT CHECKS PASSED: {} production model arm widths 2.25 and sleeve transforms standing/sitting before+after real resource reload; Luomu and Liangying source SHA and dynamic base UV alpha; all {} palm/head/display render APIs and {} companion entity renderers front+back; Luomu close front/side/back framebuffer; integrated Longhuan catalog/deploy/full-bag exactly-once recall; minimal environment", NAMES.size(), NAMES.size(), NAMES.size() - 1);
                 mc.stop();
             }
         } catch (Throwable failure) {
@@ -182,11 +188,45 @@ public final class DollUvCatalogClientChecks {
 
     private static void baseArmsOpaque(NativeImage image, String why) {
         int[][] faces = {{4, 0, 4, 4}, {8, 0, 4, 4}, {0, 4, 4, 12}, {4, 4, 4, 12}, {8, 4, 4, 12}, {12, 4, 4, 12}};
+        baseArmsOpaque(image, faces, why);
+    }
+
+    private static void baseArmsOpaque(NativeImage image, int[][] faces, String why) {
         for (int[] origin : new int[][]{{40, 16}, {32, 48}}) for (int[] face : faces)
             for (int y = 0; y < face[3]; y++) for (int x = 0; x < face[2]; x++) {
                 int sx = origin[0] + face[0] + x, sy = origin[1] + face[1] + y;
                 check(image.getPixelRGBA(sx, sy) >>> 24 == 255, "opaque complete base arm face " + why + "/" + sx + "," + sy);
             }
+    }
+
+    private static void checkLiangyingTextures(Minecraft mc, String stage) throws Exception {
+        int[][] slimFaces = {{4, 0, 3, 4}, {7, 0, 3, 4}, {0, 4, 4, 12}, {4, 4, 3, 12}, {7, 4, 4, 12}, {11, 4, 3, 12}};
+        for (var frame : LIANGYING_SHA.entrySet()) {
+            String filename = frame.getKey();
+            var location = ResourceLocation.fromNamespaceAndPath("liangying", "textures/entity/" + filename);
+            byte[] bytes;
+            try (var input = mc.getResourceManager().open(location)) { bytes = input.readAllBytes(); }
+            String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            check(hash.equals(frame.getValue()), "Liangying export SHA " + filename);
+            try (var source = NativeImage.read(new ByteArrayInputStream(bytes))) {
+                check(source.getWidth() == 64 && source.getHeight() == 64 &&
+                                com.customdoll.liangying.client.render.DollSkin.usesSlimArms(source),
+                        "Liangying source frame has native Alex UVs " + filename);
+                baseArmsOpaque(source, slimFaces, "liangying/" + filename);
+                float blink = filename.equals("skin.png") ? 0 : filename.equals("skin_blink_half.png") ? .5F : 1;
+                var dynamicLocation = com.customdoll.liangying.client.render.DollSkin.texture(blink);
+                var texture = mc.getTextureManager().getTexture(dynamicLocation);
+                check(texture instanceof DynamicTexture, "Liangying registered its dynamic blink frame " + filename);
+                NativeImage pixels = ((DynamicTexture) texture).getPixels();
+                check(pixels != null && pixels.getWidth() == 64 && pixels.getHeight() == 64,
+                        "Liangying dynamic frame has 64x64 CPU pixels " + filename);
+                for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++)
+                    check(pixels.getPixelRGBA(x, y) == source.getPixelRGBA(x, y),
+                            "Liangying dynamic frame preserves the native Alex artwork " + filename + "/" + x + "," + y);
+                LogUtils.getLogger().info("LIANGYING UV FRAME CHECKS PASSED: stage={} frame={} sha256={} slim=true dynamic={} base_alpha255=true",
+                        stage, filename, hash, dynamicLocation);
+            }
+        }
     }
 
     private static void checkAllArmModels(Minecraft mc, String stage) throws Exception {
@@ -267,7 +307,7 @@ public final class DollUvCatalogClientChecks {
                 boolean close = page < 3;
                 int group = close ? 0 : (page - 3) / 2;
                 float angle = close ? new float[]{0, 90, 180}[page] : (page - 3) % 2 == 0 ? 0 : 180;
-                gui.drawCenteredString(font, "PRODUCTION RENDER APIs / " + (close ? "Luomu UV close view" : "all 19 slim-arm dolls, group " + (group + 1))
+                gui.drawCenteredString(font, "PRODUCTION RENDER APIs / " + (close ? "Luomu UV close view" : "all " + NAMES.size() + " slim-arm dolls, group " + (group + 1))
                         + " / view " + (int) angle, width / 2, 10, 0xFFEADDF5);
                 String[] headers = {"Entity", "Palm", "Head", "Display block"};
                 for (int column = 0; column < 4; column++)
@@ -291,7 +331,7 @@ public final class DollUvCatalogClientChecks {
                     capture(minecraft, name);
                     LogUtils.getLogger().info("DOLL UV CATALOG FRAMEBUFFER SAVED: {}.png names={} view={}", name, NAMES.subList(from, to), angle);
                     rendered = 0; page++;
-                    if (page == 13) { finished = true; minecraft.setScreen(null); }
+                    if (page == 3 + 2 * Math.ceilDiv(NAMES.size(), 4)) { finished = true; minecraft.setScreen(null); }
                 }
             } catch (Throwable failure) {
                 serverFailure.set(failure); minecraft.setScreen(null);

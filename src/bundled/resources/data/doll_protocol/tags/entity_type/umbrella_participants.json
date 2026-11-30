@@ -1,7 +1,6 @@
 {
   "replace": false,
   "values": [
-    "baimo:baimo_doll",
     "fenghua:fenghua_doll",
     "longhuan:longhuan_doll",
     "nadir:nadir_doll",
@@ -9,7 +8,6 @@
     "ooolala:ooolala_doll",
     "qijiu:qijiu_doll",
     "sishier:sishier_doll",
-    "xiaoxiao:xiaoxiao_doll",
     "piston:piston_doll",
     "shaniao:shaniao_doll",
     "chuanshuo:chuanshuo_doll",
@@ -18,6 +16,7 @@
     "shuangshi:shuangshi_doll",
     "qiaotou:qiaotou_doll",
     "canmeng:canmeng_doll",
-    "yemen:yemen_doll"
+    "yemen:yemen_doll",
+    "liangying:liangying_doll"
   ]
 }

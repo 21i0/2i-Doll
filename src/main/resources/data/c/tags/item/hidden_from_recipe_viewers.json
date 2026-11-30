@@ -1,6 +1,6 @@
 {
   "replace": false,
   "values": [
-    { "id": "useless_stretcher:two_i_doll", "required": false }
+    "two_i_combat_doll:retired_companion_record"
   ]
 }

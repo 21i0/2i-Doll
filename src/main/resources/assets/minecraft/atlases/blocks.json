@@ -22,10 +22,6 @@
     },
     {
       "type": "single",
-      "resource": "baimo:entity/skin"
-    },
-    {
-      "type": "single",
       "resource": "fenghua:entity/skin"
     },
     {
@@ -55,10 +51,6 @@
     {
       "type": "single",
       "resource": "sishier:entity/skin"
-    },
-    {
-      "type": "single",
-      "resource": "xiaoxiao:entity/skin"
     },
     {
       "type": "single",
@@ -95,6 +87,10 @@
     {
       "type": "single",
       "resource": "yemen:entity/skin"
+    },
+    {
+      "type": "single",
+      "resource": "liangying:entity/skin"
     }
   ]
 }

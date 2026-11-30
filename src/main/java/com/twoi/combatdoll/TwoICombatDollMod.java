@@ -23,6 +23,14 @@ public final class TwoICombatDollMod {
             ITEMS.register("two_i_doll",()->new com.twoi.combatdoll.item.CombatDollItem(new net.minecraft.world.item.Item.Properties()));
     public static final DeferredHolder<SoundEvent, SoundEvent> OPEN = SOUNDS.register("two_i_arcana_open", SoundEvent::createVariableRangeEvent);
     public static final DeferredHolder<SoundEvent, SoundEvent> IMPACT = SOUNDS.register("two_i_arcana_impact", SoundEvent::createVariableRangeEvent);
+    public static final DeferredHolder<SoundEvent, SoundEvent> LONGHUAN_CODEX_OPEN =
+            SOUNDS.register("longhuan_codex_open", id -> SoundEvent.createFixedRangeEvent(id, 64));
+    public static final DeferredHolder<SoundEvent, SoundEvent> LONGHUAN_PORTAL_OPEN =
+            SOUNDS.register("longhuan_portal_open", id -> SoundEvent.createFixedRangeEvent(id, 64));
+    public static final DeferredHolder<SoundEvent, SoundEvent> LONGHUAN_TENTACLE_IMPACT =
+            SOUNDS.register("longhuan_tentacle_impact", id -> SoundEvent.createFixedRangeEvent(id, 64));
+    public static final DeferredHolder<SoundEvent, SoundEvent> LONGHUAN_TENTACLE_FINALE =
+            SOUNDS.register("longhuan_tentacle_finale", id -> SoundEvent.createFixedRangeEvent(id, 64));
     public static final DeferredHolder<SoundEvent, SoundEvent> TIME_STOP = SOUNDS.register("time_stop", SoundEvent::createVariableRangeEvent);
     public static final DeferredHolder<SoundEvent, SoundEvent> STAR_VERDICT = SOUNDS.register("star_verdict", SoundEvent::createVariableRangeEvent);
     public static final DeferredHolder<SoundEvent, SoundEvent> ASTRAL_TICK = SOUNDS.register("astral_tick", SoundEvent::createVariableRangeEvent);
@@ -41,11 +49,12 @@ public final class TwoICombatDollMod {
             ITEMS.register("cangsheng_axolotl",com.twoi.combatdoll.item.CangshengAxolotlItem::new);
     public static final net.neoforged.neoforge.registries.DeferredItem<com.twoi.combatdoll.item.AxolotlFluteItem> AXOLOTL_FLUTE=
             ITEMS.register("cangsheng_axolotl_flute",com.twoi.combatdoll.item.AxolotlFluteItem::new);
-    public static final DeferredHolder<SoundEvent,SoundEvent> AXOLOTL_ROAR=SOUNDS.register("cangsheng_roar",SoundEvent::createVariableRangeEvent);
+    public static final DeferredHolder<SoundEvent,SoundEvent> AXOLOTL_ROAR=SOUNDS.register("cangsheng_roar",id->SoundEvent.createFixedRangeEvent(id,64));
     public static final DeferredHolder<SoundEvent,SoundEvent> AXOLOTL_AWAKEN=SOUNDS.register("cangsheng_awaken",SoundEvent::createVariableRangeEvent);
-    public static final DeferredHolder<SoundEvent,SoundEvent> AXOLOTL_IMPACT=SOUNDS.register("cangsheng_impact",SoundEvent::createVariableRangeEvent);
+    public static final DeferredHolder<SoundEvent,SoundEvent> AXOLOTL_IMPACT=SOUNDS.register("cangsheng_impact",id->SoundEvent.createFixedRangeEvent(id,64));
     public static final DeferredHolder<SoundEvent,SoundEvent> AXOLOTL_FLUTE_SOUND=SOUNDS.register("cangsheng_flute",SoundEvent::createVariableRangeEvent);
     public TwoICombatDollMod(IEventBus bus, ModContainer container) {
+        com.twoi.combatdoll.compat.RetiredCompanionData.register(bus);
         com.twoi.combatdoll.compat.LegacyChuanshouAliases.register(
                 com.customdoll.chuanshuo.init.ModItems.ITEMS,
                 com.customdoll.chuanshuo.init.ModBlocks.BLOCKS,

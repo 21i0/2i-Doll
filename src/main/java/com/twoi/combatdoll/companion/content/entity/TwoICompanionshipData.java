@@ -1,5 +1,6 @@
 package com.twoi.combatdoll.companion.content.entity;
 
+import com.twoi.combatdoll.companion.config.StretcherConfig;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -11,16 +12,31 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** A server-only five-minute clock: periodic checks never send inventory/network updates. */
+/** Server-only active companionship clock. Periodic samples never update the inventory. */
 public final class TwoICompanionshipData extends SavedData {
     private transient MinecraftServer server;
     public static final int CHECK_INTERVAL = 100;
-    public static final int REWARD_INTERVAL = 6000;
+    static final int MAX_PROGRESS_TICKS = 24000;
     private static final int DAILY_CAP = 2;
     public record Progress(long day, int earned, int ticks, long lastSample) {
         private Progress forDay(long time) {
             long today = Math.max(0, time / 24000L);
-            return day == today ? this : new Progress(today, 0, 0, lastSample);
+            return day >= today ? this : new Progress(today, 0, ticks, lastSample);
+        }
+
+        public Progress mergeLegacy(Progress legacy) {
+            long last = Math.max(lastSample, legacy.lastSample);
+            if (legacy.day > day) {
+                // Old Stretcher resets its partial counter at dawn. Until it awards a
+                // point, preserve the partial progress we already recorded.
+                int carry = legacy.earned == 0 ? Math.max(ticks, legacy.ticks) : legacy.ticks;
+                return new Progress(legacy.day, legacy.earned, carry, last);
+            }
+            if (legacy.day == day) {
+                if (legacy.earned > earned) return new Progress(day, legacy.earned, legacy.ticks, last);
+                if (legacy.earned == earned) return new Progress(day, earned, Math.max(ticks, legacy.ticks), last);
+            }
+            return new Progress(day, earned, ticks, last);
         }
 
         public TwoIDollMemory merge(TwoIDollMemory memory) {
@@ -30,7 +46,7 @@ public final class TwoICompanionshipData extends SavedData {
             if (old.day() < mergedDay) old = old.forDay(Math.max(0, mergedDay) * 24000L);
             return new TwoIDollMemory(memory.cooldowns(), new TwoIDollMemory.Interaction(mergedDay,
                     old.pats(), old.talks(), old.stories(), day == mergedDay ? earned : 0,
-                    day == mergedDay ? ticks : 0, old.lastChat(),
+                    ticks, old.lastChat(),
                     old.lastGift(), old.repeatedGift(), old.gifts()), lastSample);
         }
     }
@@ -52,11 +68,7 @@ public final class TwoICompanionshipData extends SavedData {
             TwoICompanionshipData old = load(LegacyTwoIData.saved(server, "TwoICompanionshipData", "useless_stretcher_two_i_companionship"), server.registryAccess());
             old.dolls.forEach((id, progress) -> {
                 Progress own = data.dolls.get(id);
-                Progress best = own == null || progress.day() > own.day()
-                        || progress.day() == own.day() && (progress.earned() > own.earned()
-                        || progress.earned() == own.earned() && progress.ticks() > own.ticks()) ? progress : own;
-                long last = own == null ? best.lastSample() : Math.max(own.lastSample(), progress.lastSample());
-                Progress merged = new Progress(best.day(), best.earned(), best.ticks(), last);
+                Progress merged = own == null ? progress : own.mergeLegacy(progress);
                 if (!merged.equals(own)) { data.dolls.put(id, merged); data.setDirty(); }
             });
         }
@@ -66,33 +78,46 @@ public final class TwoICompanionshipData extends SavedData {
 
     /** The first access imports old item memory once; stale snapshots never overwrite world progress. */
     public Progress progress(UUID doll, TwoIDollMemory legacy) {
-        Progress p=dolls.get(doll);
-        if(p==null){var old=legacy.interaction();p=new Progress(old.day(),old.companionship(),Math.clamp(old.companionTicks(),0,REWARD_INTERVAL-1),legacy.lastCompanionSample());}
-        var shared=SharedLegacyTwoI.clock(server,doll,p,0,false);
-        if(shared!=null)p=shared.progress();
-        if(!p.equals(dolls.get(doll))){dolls.put(doll,p);setDirty();}
-        return p;
+        Progress stored = storedProgress(doll, legacy);
+        var shared = SharedLegacyTwoI.clock(server, doll, stored, 0, false);
+        Progress progress = shared == null ? stored : shared.progress();
+        store(doll, progress);
+        return progress;
     }
 
     public Sample sample(UUID doll, TwoIDollMemory legacy, long time) {
-        Progress stored = progress(doll, legacy);
-        var shared=SharedLegacyTwoI.clock(server,doll,stored,time,true);
-        if(shared!=null){if(!shared.progress().equals(stored)){dolls.put(doll,shared.progress());setDirty();}return shared;}
-        Progress before = stored.forDay(time);
-        boolean awarded = false;
-        Progress next = before;
-        if (time % CHECK_INTERVAL == 0 && before.lastSample() < time && before.earned() < DAILY_CAP) {
-            // Add only the current active interval. Offline/stored time is never caught up.
-            int ticks = before.ticks() + CHECK_INTERVAL;
-            awarded = ticks >= REWARD_INTERVAL;
-            next = new Progress(before.day(), before.earned() + (awarded ? 1 : 0),
-                    awarded ? ticks - REWARD_INTERVAL : ticks, time);
-        }
-        if (!next.equals(stored)) {
-            dolls.put(doll, next);
+        Progress stored = storedProgress(doll, legacy);
+        var shared = SharedLegacyTwoI.clock(server, doll, stored, time, true);
+        Sample sample = shared == null ? advance(stored, time) : shared;
+        store(doll, sample.progress());
+        return sample;
+    }
+
+    private Progress storedProgress(UUID doll, TwoIDollMemory legacy) {
+        Progress stored = dolls.get(doll);
+        if (stored != null) return stored;
+        var old = legacy.interaction();
+        return new Progress(old.day(), old.companionship(), old.companionTicks(), legacy.lastCompanionSample());
+    }
+
+    private void store(UUID doll, Progress progress) {
+        if (!progress.equals(dolls.get(doll))) {
+            dolls.put(doll, progress);
             setDirty();
         }
-        return new Sample(next, awarded);
+    }
+
+    /** Both standalone and shared clocks award through the same configured rule. */
+    public static Sample advance(Progress stored, long time) {
+        Progress before = stored.forDay(time);
+        if (time % CHECK_INTERVAL != 0 || before.lastSample() >= time || before.earned() >= DAILY_CAP)
+            return new Sample(before, false);
+        // Add only the current active interval. Offline/stored time is never caught up.
+        int interval = StretcherConfig.companionshipTicksPerBond();
+        int ticks = before.ticks() + CHECK_INTERVAL;
+        boolean awarded = ticks >= interval;
+        return new Sample(new Progress(before.day(), before.earned() + (awarded ? 1 : 0),
+                awarded ? ticks - interval : ticks, time), awarded);
     }
 
     @Override
@@ -120,7 +145,7 @@ public final class TwoICompanionshipData extends SavedData {
             if (!entry.hasUUID("doll")) continue;
             data.dolls.put(entry.getUUID("doll"), new Progress(Math.max(-1, entry.getLong("day")),
                     Math.clamp(entry.getInt("earned"), 0, DAILY_CAP),
-                    Math.clamp(entry.getInt("ticks"), 0, REWARD_INTERVAL - 1),
+                    Math.clamp(entry.getInt("ticks"), 0, MAX_PROGRESS_TICKS),
                     entry.contains("last_sample") ? Math.max(-1, entry.getLong("last_sample")) : -1));
         }
         return data;

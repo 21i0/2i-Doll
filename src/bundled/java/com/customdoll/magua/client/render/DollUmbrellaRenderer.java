@@ -86,5 +86,20 @@ public final class DollUmbrellaRenderer {
         DollUmbrellaCanopy.render(pose,buffers,light,overlay);
         pose.popPose();
     }
+
+    /** The seaside performance always includes the character's parasol. */
+    public static void renderSeaside(Vec3 grip,Vec3 back,PoseStack pose,MultiBufferSource buffers,int light,int overlay) {
+        // Lean the canopy behind the doll and raise the forward lip, leaving the face visible.
+        Vec3 canopy=grip.add(back.scale(.37)).add(0,.79,0);
+        Vec3 normal=back.scale(.48).add(0,1,0).normalize();
+        renderRod(grip,canopy,pose,buffers,light,overlay);
+        pose.pushPose();
+        pose.translate(canopy.x,canopy.y,canopy.z);
+        pose.mulPose(new org.joml.Quaternionf().rotationTo(new org.joml.Vector3f(0,1,0),normal.toVector3f()));
+        pose.mulPose(Axis.XP.rotationDegrees(180));
+        pose.scale(.54F,.54F,.54F);
+        DollUmbrellaCanopy.renderSeaside(pose,buffers,light,overlay);
+        pose.popPose();
+    }
 }
 

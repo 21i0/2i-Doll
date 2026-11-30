@@ -17,6 +17,50 @@
       }
     ]
   },
+  "longhuan_codex_open": {
+    "subtitle": "subtitles.two_i_combat_doll.longhuan_codex_open",
+    "sounds": [
+      {
+        "name": "two_i_combat_doll:longhuan_codex_open",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "longhuan_portal_open": {
+    "subtitle": "subtitles.two_i_combat_doll.longhuan_portal_open",
+    "sounds": [
+      {
+        "name": "two_i_combat_doll:longhuan_portal_open",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "longhuan_tentacle_impact": {
+    "subtitle": "subtitles.two_i_combat_doll.longhuan_tentacle_impact",
+    "sounds": [
+      {
+        "name": "two_i_combat_doll:longhuan_tentacle_impact_1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "two_i_combat_doll:longhuan_tentacle_impact_2",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "two_i_combat_doll:longhuan_tentacle_impact_3",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "longhuan_tentacle_finale": {
+    "subtitle": "subtitles.two_i_combat_doll.longhuan_tentacle_finale",
+    "sounds": [
+      {
+        "name": "two_i_combat_doll:longhuan_tentacle_finale",
+        "attenuation_distance": 64
+      }
+    ]
+  },
   "time_stop": {
     "subtitle": "subtitles.two_i_combat_doll.time_stop",
     "sounds": [
@@ -75,9 +119,8 @@
     "subtitle": "subtitles.two_i_combat_doll.cangsheng_roar",
     "sounds": [
       {
-        "name": "minecraft:mob/warden/roar_2",
-        "volume": 0.45,
-        "pitch": 1.15,
+        "name": "two_i_combat_doll:cangsheng_roar",
+        "volume": 0.5,
         "attenuation_distance": 64
       }
     ]

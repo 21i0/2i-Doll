@@ -186,10 +186,15 @@ public final class CompanionPortChecks {
  }
  @SuppressWarnings({"rawtypes","unchecked"}) private static void sharedLedgers(net.minecraft.server.level.ServerLevel level)throws Exception{
   Object original=SharedLegacyTwoI.data(level.getServer(),"TwoICompanionshipData");if(original==null)return;
-  UUID doll=UUID.randomUUID();long time=240000L+5900L;
+  UUID doll=UUID.randomUUID();long time=240000L;
   var memory=new TwoIDollMemory(TwoIDollMemory.empty().cooldowns(),new TwoIDollMemory.Interaction(10,0,0,0,0,5900,-1,"",0,0),time-100);
   var data=TwoICompanionshipData.get(level.getServer());
-  check(data.sample(doll,memory,time).awarded(),"canonical form reaches one five-minute reward");
+  int elapsed = com.twoi.combatdoll.companion.config.StretcherConfig.companionshipTicksPerBond()
+          - TwoICompanionshipData.CHECK_INTERVAL;
+  var configuredMemory = new TwoIDollMemory(memory.cooldowns(),
+          new TwoIDollMemory.Interaction(9,0,0,0,2,elapsed,-1,"",0,0),time-100);
+  var reward = data.sample(doll,configuredMemory,time);
+  check(reward.awarded() && reward.progress().earned()==1,"canonical form carries partial time across day and resets the daily cap");
   Class<?> oldMemoryType=Class.forName("com.sorrowmist.useless.stretcher.content.entity.TwoIDollMemory");
   com.mojang.serialization.Codec codec=(com.mojang.serialization.Codec)oldMemoryType.getField("CODEC").get(null);
   var tag=TwoIDollMemory.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE,memory).getOrThrow();

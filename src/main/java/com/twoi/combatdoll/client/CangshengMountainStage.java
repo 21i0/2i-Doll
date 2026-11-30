@@ -8,39 +8,51 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.List;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import com.google.gson.JsonParser;
+import java.io.BufferedInputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
 import com.mojang.logging.LogUtils;
 
-/** Baked finite mountain mesh: shaded cliff mass, terraces, groves and falls. */
+/** Baked daylight terrain in cast-local right, up and forward coordinates. */
 final class CangshengMountainStage {
-    static final float SUMMIT_HEIGHT=16F;
+    static final float SUMMIT_HEIGHT=19F;
+    static final float SUMMIT_DEPTH=40F;
     private record V(float x,float y,float z,int color,boolean stone) { }
-    private record AuthoredV(float x,float y,float z,float u,float v,float nx,float ny,float nz,int color,float alpha) { }
-    private record Authored(List<AuthoredV> high,List<AuthoredV> low) { }
+    private record Lod(float[] vertices,float[] normals,int[] colors,float[] alphas) { }
+    private record Authored(Lod high,Lod low) { }
     private static final Authored AUTHORED=loadAuthored();
     private static final List<V> HIGH=AUTHORED==null?bake(64):List.of(),LOW=AUTHORED==null?bake(28):List.of();
     private CangshengMountainStage(){ }
-    static int render(PoseStack pose,MultiBufferSource.BufferSource buffers,RenderType rockType,RenderType detailType,Vec3 origin,Vec3 right,Vec3 forward,Vec3 camera,float rise,float alpha){
+    static int render(PoseStack pose,MultiBufferSource.BufferSource buffers,RenderType rockType,RenderType detailType,Vec3 origin,Vec3 right,Vec3 forward,Vec3 camera,float rise,float alpha,float age){
         if(AUTHORED!=null){
             var mesh=TwoIArcanaRenderer.quality()==1?AUTHORED.low:AUTHORED.high;
             VertexConsumer out=buffers.getBuffer(rockType);
-            Vec3 anchor=origin.add(forward.scale(43));
-            double ax=anchor.x-camera.x,ay=anchor.y-camera.y,az=anchor.z-camera.z;
+            double ax=origin.x-camera.x,ay=origin.y-camera.y,az=origin.z-camera.z;
             // Transform scalars directly: this path is tens of thousands of
             // vertices, so temporary Vec3s here would cause needless GC spikes.
-            for(var v:mesh){
-                float px=(float)(ax+right.x*v.x+forward.x*v.z),py=(float)(ay+(SUMMIT_HEIGHT+v.y)*rise),pz=(float)(az+right.z*v.x+forward.z*v.z);
-                float nx=(float)(right.x*v.nx+forward.x*v.nz),nz=(float)(right.z*v.nx+forward.z*v.nz);
-                float light=.70F+.30F*Math.max(0,-v.nx*.48F+v.ny*.77F-v.nz*.42F);
-                int r=(int)((v.color>>16&255)*light),g=(int)((v.color>>8&255)*light),b=(int)((v.color&255)*light);
-                out.addVertex(pose.last(),px,py,pz)
-                        .setColor(r,g,b,Math.clamp((int)(alpha*v.alpha*255),0,255))
-                        .setUv(v.u,v.v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0)
-                        .setNormal(pose.last(),nx,v.ny,nz);
+            for(int quad=0;quad<mesh.colors.length;quad++){
+                int n=quad*3;
+                float localX=mesh.normals[n],ny=mesh.normals[n+1],localZ=mesh.normals[n+2];
+                float nx=(float)(right.x*localX+forward.x*localZ),nz=(float)(right.z*localX+forward.z*localZ);
+                float sun=.76F+.24F*Math.max(0,-localX*.61F+ny*.69F-localZ*.39F);
+                int rgb=mesh.colors[quad],opacity=Math.clamp((int)(alpha*mesh.alphas[quad]*255),0,255);
+                for(int i=quad*20,end=i+20;i<end;i+=5){
+                    float x=mesh.vertices[i],y=mesh.vertices[i+1],z=mesh.vertices[i+2];
+                    float u=mesh.vertices[i+3],v=mesh.vertices[i+4];
+                    float px=(float)(ax+right.x*x+forward.x*z),py=(float)(ay+y*rise),pz=(float)(az+right.z*x+forward.z*z);
+                    float light=sun;
+                    if(u>1F/3&&u<2F/3&&v>.5F){
+                        // Highlights move down the same world-space sheets as the foam.
+                        float ripple=.5F+.5F*(float)Math.sin(y*.97F+age*.56F+x*1.4F);
+                        light=.83F+.17F*ripple*ripple;
+                    }
+                    int r=(int)((rgb>>16&255)*light),g=(int)((rgb>>8&255)*light),b=(int)((rgb&255)*light);
+                    out.addVertex(pose.last(),px,py,pz).setColor(r,g,b,opacity)
+                            .setUv(u,v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0)
+                            .setNormal(pose.last(),nx,ny,nz);
+                }
             }
-            buffers.endBatch(rockType);return mesh.size();
+            buffers.endBatch(rockType);return mesh.colors.length*4;
         }
         var data=TwoIArcanaRenderer.quality()==1?LOW:HIGH;
         // Custom RenderTypes share BufferSource's fallback builder. Finish each
@@ -50,7 +62,7 @@ final class CangshengMountainStage {
             VertexConsumer out=buffers.getBuffer(type);
             for(var v:data){
                 if(v.stone!=(material==0))continue;
-                Vec3 p=origin.add(right.scale(v.x)).add(forward.scale(v.z)).add(0,v.y*rise-2,0).subtract(camera);
+                Vec3 p=origin.add(right.scale(v.x)).add(forward.scale(v.z)).add(0,(v.y*.56F-1.7F)*rise,0).subtract(camera);
                 out.addVertex(pose.last(),(float)p.x,(float)p.y,(float)p.z)
                     .setColor(v.color>>16&255,v.color>>8&255,v.color&255,(int)(alpha*255))
                     .setUv(v.stone?v.x*.13F+v.z*.09F:.5F,v.stone?v.y*.12F:.5F)
@@ -59,45 +71,49 @@ final class CangshengMountainStage {
             buffers.endBatch(type);
         }return data.size();
     }
-    /** One-time load of the same original Blender meshes used for the authoring
-     * views. The finite legacy stage remains available if a pack is damaged. */
+    /** One-time load. The built-in cliffs remain available if the stage mesh is damaged. */
     private static Authored loadAuthored(){
-        String path="/assets/two_i_combat_doll/models/effect/cangsheng_dream_stage.json";
+        String path="/assets/two_i_combat_doll/models/effect/cangsheng_daylight_stage.bin";
         try(var stream=CangshengMountainStage.class.getResourceAsStream(path)){
-            if(stream==null)throw new IllegalStateException("Missing authored dream stage "+path);
-            var root=JsonParser.parseReader(new InputStreamReader(stream,StandardCharsets.UTF_8)).getAsJsonObject();
-            if(!"cangsheng_dream_stage_v1".equals(root.get("format").getAsString())||root.get("scale").getAsFloat()!=1F)
-                throw new IllegalStateException("Unsupported authored stage coordinates");
-            var lods=root.getAsJsonObject("lods");
-            return new Authored(readLod(lods.getAsJsonObject("HIGH"),60000),readLod(lods.getAsJsonObject("LOW"),25000));
-        }catch(Exception error){
+            if(stream==null)throw new IOException("Missing authored dream stage "+path);
+            var data=new DataInputStream(new BufferedInputStream(stream));
+            if(data.readInt()!=0x43534453||data.readInt()!=1)throw new IOException("Unsupported dream stage format");
+            Lod high=readLod(data,60000),low=readLod(data,25000);
+            if(data.read()!=-1)throw new IOException("Trailing dream stage data");
+            return new Authored(high,low);
+        }catch(IOException error){
             LogUtils.getLogger().error("Unable to load authored Cangsheng dream stage; retaining bounded built-in stage",error);
             return null;
         }
     }
-    private static List<AuthoredV> readLod(com.google.gson.JsonObject lod,int budget){
-        int declared=lod.get("vertex_count").getAsInt();
-        if(declared<4||declared>budget||declared%4!=0)throw new IllegalStateException("Dream stage exceeds vertex budget "+declared);
-        var result=new ArrayList<AuthoredV>(declared);
-        for(var element:lod.getAsJsonArray("quads")){
-            var quad=element.getAsJsonObject();var points=quad.getAsJsonArray("p");var uvs=quad.getAsJsonArray("uv");
-            var normal=quad.getAsJsonArray("n");var rgba=quad.getAsJsonArray("rgba");
-            if(points.size()!=4||uvs.size()!=4||normal.size()!=3||rgba.size()!=4)throw new IllegalStateException("Malformed dream quad");
-            int color=channel(rgba.get(0).getAsFloat())<<16|channel(rgba.get(1).getAsFloat())<<8|channel(rgba.get(2).getAsFloat());
-            float a=finite(rgba.get(3).getAsFloat());
-            if(a<0||a>1)throw new IllegalStateException("Dream alpha must be normalized");
-            for(int i=0;i<4;i++){
-                var p=points.get(i).getAsJsonArray();var uv=uvs.get(i).getAsJsonArray();
-                result.add(new AuthoredV(finite(p.get(0).getAsFloat()),finite(p.get(1).getAsFloat()),finite(p.get(2).getAsFloat()),
-                        finite(uv.get(0).getAsFloat()),finite(uv.get(1).getAsFloat()),finite(normal.get(0).getAsFloat()),
-                        finite(normal.get(1).getAsFloat()),finite(normal.get(2).getAsFloat()),color,a));
+    private static Lod readLod(DataInputStream data,int budget)throws IOException{
+        int declared=data.readInt();
+        if(declared<4||declared>budget||declared%4!=0)throw new IOException("Invalid dream stage vertex count "+declared);
+        int quads=declared/4;
+        float[] vertices=new float[declared*5],normals=new float[quads*3],alphas=new float[quads];
+        int[] colors=new int[quads];
+        for(int quad=0;quad<quads;quad++){
+            for(int n=quad*3,end=n+3;n<end;n++)normals[n]=finite(data.readFloat());
+            colors[quad]=data.readUnsignedByte()<<16|data.readUnsignedByte()<<8|data.readUnsignedByte();
+            alphas[quad]=unit(data.readFloat());
+            for(int i=quad*20,end=i+20;i<end;i+=5){
+                vertices[i]=finite(data.readFloat());
+                vertices[i+1]=finite(data.readFloat());
+                vertices[i+2]=finite(data.readFloat());
+                vertices[i+3]=unit(data.readFloat());
+                vertices[i+4]=unit(data.readFloat());
             }
         }
-        if(result.size()!=declared)throw new IllegalStateException("Dream stage count mismatch");
-        return List.copyOf(result);
+        return new Lod(vertices,normals,colors,alphas);
     }
-    private static float finite(float value){if(!Float.isFinite(value))throw new IllegalStateException("Nonfinite dream vertex");return value;}
-    private static int channel(float value){finite(value);if(value<0||value>1)throw new IllegalStateException("Dream RGB must be normalized");return Math.round(value*255);}
+    private static float finite(float value)throws IOException{
+        if(!Float.isFinite(value))throw new IOException("Nonfinite dream stage coordinate");
+        return value;
+    }
+    private static float unit(float value)throws IOException{
+        if(!(value>=0&&value<=1))throw new IOException("Invalid normalized dream stage value");
+        return value;
+    }
     private static List<V> bake(int resolution){
         var list=new ArrayList<V>();
         float step=68F/resolution;

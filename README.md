@@ -1,4 +1,4 @@
-# 2i Doll 1.3.5
+# 2i Doll 1.3.6-beta.6
 
 Minecraft 1.21.1 · NeoForge · 作者 2i学习
 

@@ -1,8 +1,10 @@
 package com.twoi.combatdoll.combat;
 import com.twoi.combatdoll.TwoICombatDollMod;
+import com.twoi.combatdoll.compat.RetiredCompanionData;
 import com.twoi.combatdoll.item.ArcanaWeaponItem;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -17,7 +19,8 @@ public final class WeaponEquipment {
     public static void collect(LivingEntity actor){
         if(com.twoi.combatdoll.duel.DollDuelArena.isDuelActor(actor))return;
         if(actor instanceof com.twoi.combatdoll.entity.CangshengAxolotlEntity)return;
-        if(!(actor instanceof DollCombatAccess doll)||actor.level().isClientSide()||CombatActors.state(actor).armed()||doll.combatOwner()==null)return;
+        if(!(actor instanceof DollCombatAccess doll)||actor.level().isClientSide()||doll.combatEquipmentPaused()
+                ||CombatActors.state(actor).armed()||doll.combatOwner()==null)return;
         for(var drop:actor.level().getEntitiesOfClass(ItemEntity.class,actor.getBoundingBox().inflate(2.5),e->e.isAlive()&&e.getItem().getItem() instanceof ArcanaWeaponItem)){
             var thrower=drop.getOwner();if(thrower==null||!thrower.getUUID().equals(doll.combatOwner()))continue;
             if(CombatActors.state(actor).equip(actor,drop.getItem())){
@@ -42,6 +45,15 @@ public final class WeaponEquipment {
         var binding=WeaponData.tag(weapon);
         if(binding.hasUUID("owner")&&!binding.getUUID("owner").equals(player.getUUID())){
             player.displayClientMessage(Component.translatable("message.two_i_combat_doll.owner_only"),true);return;
+        }
+        if(item.is(RetiredCompanionData.RECORD.get())){
+            if(player instanceof ServerPlayer owner){
+                var ledger=AxolotlLeaseData.get(owner.getServer());
+                if(ledger.recoverRetiredCarrier(weapon,owner.getUUID())&&!ledger.claimPending(owner)){
+                    owner.displayClientMessage(Component.translatable("message.two_i_combat_doll.axolotl_pending"),true);
+                }
+            }
+            return;
         }
         if(inv.getFreeSlot()<0){player.displayClientMessage(Component.translatable("message.two_i_combat_doll.inventory_full"),true);return;}
         if(inv.add(weapon)){tag.remove("two_i_combat_doll");item.set(DataComponents.CUSTOM_DATA,CustomData.of(tag));inv.setChanged();}

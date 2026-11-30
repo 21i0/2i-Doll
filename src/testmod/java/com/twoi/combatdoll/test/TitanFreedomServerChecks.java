@@ -31,7 +31,7 @@ public final class TitanFreedomServerChecks {
     private static Map<UUID,ServerPlayer> players;
     private static ServerPlayer owner,other;
     private static CangshengAxolotlEntity titan,mount;
-    private static com.customdoll.xiaoxiao.content.entity.DollEntity rider;
+    private static com.customdoll.magua.content.entity.DollEntity rider;
     private static Vec3 anchor,previous;
     private static UUID identity;
     private static ItemStack stale;
@@ -88,7 +88,7 @@ public final class TitanFreedomServerChecks {
                 titan.setNoAi(false);titan.setNoGravity(false);titan.noPhysics=false;setupMount(server);phase=6;elapsed=0;return;
             }
             if(phase==6){
-                check(rider.getVehicle()==mount,"actual XiaoXiao passenger stays on mount");
+                check(rider.getVehicle()==mount,"actual Magua passenger stays on mount");
                 if(elapsed<50)return;
                 mount.teleportTo(-24,160,-14);mount.setDeltaMovement(Vec3.ZERO);mount.setOnGround(true);owner.setPos(-24,160,10);
                 mountStart=owner.position().subtract(mount.position()).horizontalDistance();phase=7;elapsed=0;return;
@@ -153,8 +153,8 @@ public final class TitanFreedomServerChecks {
         check(!titan.mountMode()&&titan.getBbWidth()>12,"player deploy is actual huge titan");previous=titan.position();trace.add("phase,tick,x,y,z,owner_distance,vx,vy,vz");
     }
     private static void setupMount(MinecraftServer server){
-        owner.setPos(-24,160,10);rider=com.customdoll.xiaoxiao.init.ModEntities.TWO_I_DOLL.get().create(server.overworld());check(rider!=null,"bundled XiaoXiao exists");
-        rider.initialize(owner.getUUID(),new ItemStack(com.customdoll.xiaoxiao.init.ModItems.TWO_I_DOLL.get()));rider.setPos(-24,160,-4);check(server.overworld().addFreshEntity(rider),"real rider added");
+        owner.setPos(-24,160,10);rider=com.customdoll.magua.init.ModEntities.TWO_I_DOLL.get().create(server.overworld());check(rider!=null,"bundled Magua exists");
+        rider.initialize(owner.getUUID(),new ItemStack(com.customdoll.magua.init.ModItems.TWO_I_DOLL.get()));rider.setPos(-24,160,-4);check(server.overworld().addFreshEntity(rider),"real rider added");
         check(CombatActors.state(rider).equip(rider,new ItemStack(TwoICombatDollMod.AXOLOTL.get())),"real rider equips pet");check(rider.getVehicle() instanceof CangshengAxolotlEntity,"real mount created");mount=(CangshengAxolotlEntity)rider.getVehicle();check(mount.mountMode(),"small mode only when rider present");
     }
     private static void writeWitness(MinecraftServer server)throws Exception{

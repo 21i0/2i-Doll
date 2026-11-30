@@ -6,5 +6,7 @@
   "tooltip.fenghua.controls": "Place on blocks. Click display to spin; sneak-click to retrieve. Fits helmet slot. Sneak-use in air to deploy. Click companion to pat; sneak-click to reclaim.",
   "message.fenghua.full": "Make room in your inventory first.",
   "message.fenghua.owner": "This doll belongs to another player.",
-  "subtitles.fenghua.fenghua_pat": "Doll chirps softly"
+  "subtitles.fenghua.fenghua_pat": "Doll chirps softly",
+  "message.fenghua.crank_speed": "Hand crank speed: %s RPM",
+  "tooltip.fenghua.crank": "Fenghua works nearby Create hand cranks. Sneak and left-click the deployed doll to cycle speed and direction."
 }

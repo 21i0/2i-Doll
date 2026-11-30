@@ -21,12 +21,13 @@ import java.util.*;
 @EventBusSubscriber(modid="two_i_combat_doll")
 public final class BundledDollDuelChecks {
     private static final Map<String,String> VERSIONS=Map.ofEntries(
-            Map.entry("baimo","1.21.1-1.0.0"),Map.entry("chuanshuo","1.21.1-1.0.1"),Map.entry("fenghua","1.21.1-1.0.0"),
+            Map.entry("chuanshuo","1.21.1-1.0.1"),Map.entry("fenghua","1.21.1-1.0.0"),
             Map.entry("longhuan","1.21.1-1.0.3"),Map.entry("luomu","1.21.1-1.0.1"),
             Map.entry("nadir","1.21.1-1.0.0"),Map.entry("ninxin","1.21.1-1.0.1"),Map.entry("ooolala","1.21.1-1.0.0"),
             Map.entry("qijici","1.21.1-1.0.0"),Map.entry("qijiu","1.21.1-1.0.0"),Map.entry("shaniao","1.21.1-1.0.0"),Map.entry("sishier","1.21.1-1.0.1"),
-            Map.entry("xiaoxiao","1.21.1-1.0.1"),Map.entry("piston","1.21.1-1.0.0"),
-            Map.entry("magua","1.21.1-1.0.0"),Map.entry("shuangshi","1.21.1-1.0.0"),Map.entry("qiaotou","1.21.1-1.0.0"),Map.entry("canmeng","1.21.1-1.0.0"));
+            Map.entry("piston","1.21.1-1.0.0"),
+            Map.entry("magua","1.21.1-1.0.0"),Map.entry("shuangshi","1.21.1-1.0.0"),Map.entry("qiaotou","1.21.1-1.0.0"),Map.entry("canmeng","1.21.1-1.0.0"),Map.entry("yemen","1.21.1-1.0.0"),
+            Map.entry("liangying","1.21.1-1.0.0"));
     private static final int[] SEQUENCE={1,2,3,0,1,0};
     private static ServerPlayer player;
     private static MinecraftServer server;
@@ -104,7 +105,7 @@ public final class BundledDollDuelChecks {
         DollDuelArena.move(player,0);check(row().getInt("turn")==2&&row().getInt("enemy_hp")==152,"Actual first round resolves HP on server");
         DollDuelArena.move(player,0);check(row().getInt("turn")==2,"Immediate repeat packet cannot advance a second round");
         lastAction=player.serverLevel().getGameTime();phase=1;
-        LogUtils.getLogger().info("BUNDLED DOLL REGISTRY CHECKS PASSED: 18 source-integrated mod IDs, actual versions/items/actors; lonya/lonya_plush absent; Piston original material, Longhuan1.0.3 preserved");
+        LogUtils.getLogger().info("BUNDLED DOLL REGISTRY CHECKS PASSED: {} source-integrated mod IDs, actual versions/items/actors; lonya/lonya_plush absent; Piston original material, Longhuan1.0.3 preserved",VERSIONS.size());
     }
     @SubscribeEvent public static void tick(ServerTickEvent.Post event){
         if(!started||done||server!=event.getServer())return;

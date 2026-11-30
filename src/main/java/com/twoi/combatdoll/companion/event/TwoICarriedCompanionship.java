@@ -15,7 +15,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
-/** Equipped dolls, checked every five seconds. Only the five-minute reward changes a stack. */
+/** Equipped dolls, checked every five seconds. Only an earned reward updates the bond component. */
 @EventBusSubscriber(modid = UselessStretcherMod.MODID)
 public final class TwoICarriedCompanionship {
     private TwoICarriedCompanionship() { }

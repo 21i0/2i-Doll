@@ -14,7 +14,8 @@ public final class AxolotlEquipment {
         if(doll.getVehicle() instanceof CangshengAxolotlEntity pet)pet.retireIntoDoll(doll);
     }
     public static void restoreMount(LivingEntity doll){
-        if(!(doll.level() instanceof ServerLevel level)||!(doll instanceof DollCombatAccess access)||doll.isPassenger()||!doll.isAlive())return;
+        if(!(doll.level() instanceof ServerLevel level)||!(doll instanceof DollCombatAccess access)
+                ||access.combatEquipmentPaused()||doll.isPassenger()||!doll.isAlive())return;
         var state=CombatActors.state(doll);if(!state.armed()||state.kind()!=WeaponKind.AXOLOTL||access.combatOwner()==null)return;
         // An unloaded doll can retain the previous generation after its mount
         // was destroyed and returned safely through the save-owned pending row.

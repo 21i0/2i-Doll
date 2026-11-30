@@ -42,6 +42,27 @@ public final class DollRenderer extends MobRenderer<DollEntity, DollRenderer.Mod
 
     @Override public void render(DollEntity entity, float yaw, float partial, PoseStack pose,
             net.minecraft.client.renderer.MultiBufferSource buffers, int light) {
+        float scene=com.customdoll.magua.client.DollSeasideClient.elapsed(entity,partial);
+        if(scene>=0 && !entity.isPassenger()) {
+            float body=Mth.rotLerp(partial,entity.yBodyRotO,entity.yBodyRot);
+            pose.pushPose();
+            pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180-body));
+            DollSeasideRock.render(pose,buffers,light,net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+            pose.popPose();
+            pose.pushPose();
+            pose.translate(0,DollSeasideRock.SEAT_HEIGHT,0);
+            super.render(entity,yaw,partial,pose,buffers,light);
+            var grip=model.umbrellaGrip(1);
+            var hand=new org.joml.Vector3f((float)-grip.x*RENDER_SCALE,0,(float)grip.z*RENDER_SCALE)
+                    .rotateY((180-body)*Mth.DEG_TO_RAD);
+            var back=new org.joml.Vector3f(0,0,1).rotateY((180-body)*Mth.DEG_TO_RAD);
+            DollUmbrellaRenderer.renderSeaside(new net.minecraft.world.phys.Vec3(hand.x,
+                    (FEET_Y/16F-grip.y)*RENDER_SCALE,hand.z),new net.minecraft.world.phys.Vec3(back.x,0,back.z),pose,buffers,light,
+                    net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+            pose.popPose();
+            com.customdoll.magua.client.DollSeasideClient.rendered();
+            return;
+        }
         super.render(entity,yaw,partial,pose,buffers,light);
         var protocol = com.customdoll.magua.content.DollUmbrellaProtocol.sample(entity.level(),
                 com.customdoll.magua.content.DollUmbrellaProtocol.entity(entity));
@@ -99,6 +120,11 @@ public final class DollRenderer extends MobRenderer<DollEntity, DollRenderer.Mod
         @Override
         public void setupAnim(DollEntity entity, float limbSwing, float limbSwingAmount,
                               float ageInTicks, float netHeadYaw, float headPitch) {
+            float scene=com.customdoll.magua.client.DollSeasideClient.elapsed(entity,ageInTicks-entity.tickCount);
+            if(scene>=0 && !entity.isPassenger()) {
+                setupSeaside(scene);
+                return;
+            }
             setupStanding(limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch,
                     entity.getPoseAction(), entity.getPoseActionProgress(ageInTicks - entity.tickCount));
             var pair=com.customdoll.magua.content.DollUmbrellaProtocol.sample(entity.level(),
@@ -285,6 +311,33 @@ public final class DollRenderer extends MobRenderer<DollEntity, DollRenderer.Mod
             // Seated swinging feet may lift, but never clip through the shelf.
             seatLeg(leftLeg);
             seatLeg(rightLeg);
+            copySkinLayers();
+        }
+
+        /** Quiet, seated scene with legs hanging forward over the ledge. */
+        public void setupSeaside(float time) {
+            resetDoll();
+            animationTime=time;
+            blink=DollSkin.blinkAt(time);
+            float breath=Mth.sin(time*.075F);
+            moveTorso(FEET_Y-.25F*BODY_HEIGHT-HIP_Y+breath*.035F);
+            leftLeg.y=rightLeg.y=FEET_Y-2.25F*LEG_DEPTH;
+            leftLeg.z=rightLeg.z=-1.6F;
+            leftLeg.x=2.60F;
+            rightLeg.x=-2.60F;
+            leftLeg.xRot=-1.20F+breath*.025F;
+            rightLeg.xRot=-1.46F-breath*.025F;
+            leftLeg.yRot=-.13F;
+            rightLeg.yRot=.13F;
+            head.yRot=Mth.sin(time*.018F)*.10F;
+            head.xRot=-.06F+Mth.sin(time*.031F)*.028F;
+            head.zRot=.04F+Mth.sin(time*.017F)*.02F;
+            leftArm.xRot=-.25F;
+            leftArm.zRot=-.15F;
+            rightArm.xRot=-1.20F;
+            rightArm.yRot=.08F;
+            rightArm.zRot=.83F;
+            umbrellaPosed=true;
             copySkinLayers();
         }
 

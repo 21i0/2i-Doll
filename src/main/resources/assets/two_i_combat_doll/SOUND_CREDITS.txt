@@ -21,20 +21,19 @@ astral_charge, astral_tick, astral_reverse and star_verdict remain original
 procedural sound effects. Provenance, original licenses and exact SHA-256 values
 are retained with the project under verification/astral-20261027/audio/.
 
-Cangsheng Axolotl — revision 3, 2026-11-11
+Cangsheng Axolotl
 
-cangsheng_roar now references Minecraft's installed
-minecraft:mob/warden/roar_2 recording (Mojang / Microsoft), pitch 1.15,
-resource volume 0.45. The old low-pulsed synthetic OGG is retired.
-No Minecraft recording or transformed audio is copied into this mod's JAR.
-This cue is not our original recording and is not declared MIT or CC0.
-The reference-video audio is not used.
-
-cangsheng_awaken.ogg remains original deterministic synthesis, revision 2;
-cangsheng_impact.ogg and cangsheng_flute.ogg remain original synthesis,
-revision 1, under the project license. Their original generators, audits and
-source history remain in tools/synth/ and verification/axolotl-20261027/.
-See CANGSHENG_SOUND_CREDITS.txt for the current exact provenance and scope.
+The awakening, call and impact use the 2026-11-18 synthesis. The recall flute
+uses the 2026-10-27 original synthesis as shipped in 1.3.5. All four cues are
+packaged as mono Ogg Vorbis assets under the project license.
+See CANGSHENG_SOUND_CREDITS.txt for their sources and generators.
 
 The separate owner-selected Kenney CC0 time_stop adaptation and all other
 astral sound credits above are unchanged.
+
+Longhuan • 绯棘秘典 • 1.3.6-beta.3
+
+The codex opening, rift, three arm strikes and final impact are original
+procedural sound design. Reproduction details and individual cues are listed
+in LONGHUAN_SOUND_CREDITS.txt.
+

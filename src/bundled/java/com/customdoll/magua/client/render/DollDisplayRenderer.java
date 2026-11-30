@@ -20,6 +20,28 @@ public final class DollDisplayRenderer implements BlockEntityRenderer<DollDispla
     @Override
     public void render(DollDisplayBlockEntity doll, float partialTick, PoseStack poseStack,
                        MultiBufferSource buffer, int light, int overlay) {
+        float scene=com.customdoll.magua.client.DollSeasideClient.elapsed(doll,partialTick);
+        if(scene>=0) {
+            model.setupSeaside(scene);
+            float yaw=-22.5F*doll.getBlockState().getValue(DollDisplayBlock.ROTATION);
+            poseStack.pushPose();
+            poseStack.translate(.5,0,.5);
+            poseStack.mulPose(Axis.YP.rotationDegrees(yaw));
+            DollSeasideRock.render(poseStack,buffer,light,overlay);
+            poseStack.translate(0,DollSeasideRock.SEAT_HEIGHT,0);
+            poseStack.pushPose();
+            poseStack.translate(0,DollRenderer.FEET_Y/16F*DollRenderer.RENDER_SCALE,0);
+            poseStack.scale(DollRenderer.RENDER_SCALE,-DollRenderer.RENDER_SCALE,-DollRenderer.RENDER_SCALE);
+            model.renderToBuffer(poseStack,buffer.getBuffer(RenderType.entityCutoutNoCull(DollSkin.texture(model.blink()))),light,overlay);
+            poseStack.popPose();
+            var grip=model.umbrellaGrip(1);
+            DollUmbrellaRenderer.renderSeaside(new net.minecraft.world.phys.Vec3(grip.x*DollRenderer.RENDER_SCALE,
+                    (DollRenderer.FEET_Y/16F-grip.y)*DollRenderer.RENDER_SCALE,-grip.z*DollRenderer.RENDER_SCALE),
+                    new net.minecraft.world.phys.Vec3(0,0,-1),poseStack,buffer,light,overlay);
+            poseStack.popPose();
+            com.customdoll.magua.client.DollSeasideClient.rendered();
+            return;
+        }
         // A stable position offset makes a shelf of dolls use different gestures.
         float offset = Math.floorMod(doll.getBlockPos().hashCode(), 1600);
         model.setupDecoration(DollItemRenderer.animationTime() + offset);

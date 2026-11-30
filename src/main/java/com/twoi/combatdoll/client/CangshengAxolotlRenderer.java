@@ -3,6 +3,7 @@ package com.twoi.combatdoll.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.twoi.combatdoll.entity.CangshengAxolotlEntity;
+import com.twoi.combatdoll.combat.CangshengTimeline;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -49,9 +50,10 @@ public final class CangshengAxolotlRenderer extends EntityRenderer<CangshengAxol
             pose.translate(0,ease*entity.getBbHeight()*.7F,0);
         }
         pose.scale(size,size,size);
-        float attack=entity.isAttacking()?Mth.clamp(entity.attackAge(partial)/220F,0,1):0;
-        float roar=entity.isAttacking()?Mth.sin(Mth.clamp((entity.attackAge(partial)-55)/45,0,1)*Mth.PI):0;
-        CangshengAxolotlModel.renderLiving(pose,buffers,light,time,motion,hop,attack,roar,0,emerging,recalling);
+        float age=entity.attackAge(partial);
+        float attack=CangshengTimeline.attackPose(age);
+        float roar=CangshengTimeline.mouth(age);
+        CangshengAxolotlModel.renderLiving(pose,buffers,light,time,motion,hop,attack,roar,0,emerging,recalling,!entity.mountMode());
         pose.popPose();
         super.render(entity,yaw,partial,pose,buffers,light);
     }

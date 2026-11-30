@@ -5,7 +5,7 @@
   "plugin": "com.twoi.combatdoll.mixin.CombatMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "XiaoxiaoCombatMixin",
+    "MaguaCombatMixin",
     "LonghuanCombatMixin",
     "LonghuanDanceInvoker",
     "UselessAuraInvoker",
@@ -13,6 +13,7 @@
     "TimeStopPlayerMixin",
     "TimeStopMovementMixin",
     "DollCombatMixin",
+    "StretcherRecallMixin",
     "TwoIArsRitualMixin",
     "TwoIArsJarMixin",
     "TwoIBeeEncaseMixin",
@@ -21,7 +22,7 @@
     "SwordPlayerTravelMixin"
   ],
   "client": [
-    "XiaoxiaoPoseMixin",
+    "MaguaPoseMixin",
     "LonghuanScaleMixin",
     "LonghuanPoseMixin",
     "DollScaleMixin",

@@ -41,6 +41,7 @@ public final class DollEntity extends PathfinderMob {
  public void initialize(UUID id,ItemStack stack) { owner=id;stored=stack.copyWithCount(1); addTag(DollUmbrellaProtocol.ENTITY_TAG); }
  public UUID ownerId() { return owner; }
  public ItemStack storedCopy() { return stored.copy(); }
+ public boolean hasStoredDoll() { return !stored.isEmpty(); }
  public boolean isSharedUmbrella() { return sharedUmbrella; }
  public void setSharedUmbrella(boolean value) { sharedUmbrella = value; }
  public int getPoseAction() { return entityData.get(ACTION); }
@@ -91,3 +92,4 @@ public final class DollEntity extends PathfinderMob {
   sharedUmbrella=tag.getBoolean("SharedUmbrella");
  }
 }
+

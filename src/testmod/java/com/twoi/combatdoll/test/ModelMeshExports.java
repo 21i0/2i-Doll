@@ -228,13 +228,13 @@ public final class ModelMeshExports {
             for(int frame=0;frame<ages.length;frame++) {
                 float age=ages[frame],presence=TwoIArcanaTimeline.presence(age);
                 var source=new CaptureSource(mc);source.group="actual_book_tentacle_tubes";
-                var mesh=new TwoIArcanaRenderer.Mesh(new PoseStack(),source.getBuffer(RenderType.entityTranslucentEmissive(TwoIArcanaRenderer.SCARLET_ATLAS,false)),true);
+                var mesh=new TwoIArcanaRenderer.Mesh(new PoseStack(),source.getBuffer(RenderType.entityTranslucentEmissive(TwoIArcanaRenderer.SCARLET_ARMS_ATLAS,false)),true);
                 resetBookGeometryCounters();
                 tentacles.invoke(null,mesh,eye,center,aim,forward,age,presence);
                 saveFrame("scarlet_tentacles",frame<3?"first_wave":"last_wave",frame%3,age,
                         Map.of("spell_age",age,"presence",presence,"stage",new String[]{"windup","contact","rebound"}[frame%3],
                                 "basis","actual camera translated to local origin, caster forward=(0,0,-1)"),source,
-                        Map.of("capture","Actual private TwoIArcanaRenderer.tentacles and Mesh.tube invoked; exact emitted portal/tube topology, contact rings, per-corner color and normal; standalone posed geometry is not server-timeline evidence"));
+                        Map.of("capture","Actual private TwoIArcanaRenderer.tentacles invoked with its scarlet arm materials, as a standalone pose with emitted portal, arm, sucker and landing geometry"));
             }
             // Explicitly sample the actual production portal geometry as posed
             // meshes. The independent live-client test supplies authoritative
@@ -245,7 +245,7 @@ public final class ModelMeshExports {
                         :TwoIArcanaTimeline.bookSlamTick(wave)+new int[]{-4,0,7}[phase];
                 float presence=TwoIArcanaTimeline.presence(age);
                 var source=new CaptureSource(mc);source.group="actual_book_portals_and_tubes";
-                var mesh=new TwoIArcanaRenderer.Mesh(new PoseStack(),source.getBuffer(RenderType.entityTranslucentEmissive(TwoIArcanaRenderer.SCARLET_ATLAS,false)),true);
+                var mesh=new TwoIArcanaRenderer.Mesh(new PoseStack(),source.getBuffer(RenderType.entityTranslucentEmissive(TwoIArcanaRenderer.SCARLET_ARMS_ATLAS,false)),true);
                 resetBookGeometryCounters();tentacles.invoke(null,mesh,eye,center,aim,forward,age,presence);
                 int actual=source.buckets.stream().mapToInt(b->b.consumer.rows.size()).sum();
                 if(actual!=TwoIArcanaRenderer.lastPortalVertices()+TwoIArcanaRenderer.lastTentacleVertices())
@@ -286,7 +286,7 @@ public final class ModelMeshExports {
      * remain optional and their own geometry/texture is never copied to main. */
     @SuppressWarnings({"rawtypes","unchecked"})
     private static void exportExternal(Minecraft mc)throws Exception {
-        for(String id:List.of("longhuan:longhuan_doll","xiaoxiao:xiaoxiao_doll")) {
+        for(String id:List.of("longhuan:longhuan_doll","magua:magua_doll")) {
             var key=ResourceLocation.parse(id);
             if(!BuiltInRegistries.ENTITY_TYPE.containsKey(key))continue;
             Entity entity=BuiltInRegistries.ENTITY_TYPE.get(key).create(mc.level);

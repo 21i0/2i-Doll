@@ -106,7 +106,7 @@ public final class NativeFixClientChecks {
             }
             if(phase==4){
                 if(++wait<10)return;done=true;
-                LogUtils.getLogger().info("NATIVE FIX CLIENT CHECKS PASSED: independent client; same natural riding checks; real 2i/Longhuan/XiaoXiao/mount registered renderers; side/front framebuffers; native conversation+actionbar with visible vanilla chat and actual ChatScreen; no custom bottom-left overlay exists; no GL error");mc.stop();
+                LogUtils.getLogger().info("NATIVE FIX CLIENT CHECKS PASSED: independent client; same natural riding checks; real 2i/Longhuan/Magua/mount registered renderers; side/front framebuffers; native conversation+actionbar with visible vanilla chat and actual ChatScreen; no custom bottom-left overlay exists; no GL error");mc.stop();
             }
         }catch(Throwable error){done=true;LogUtils.getLogger().error("NATIVE FIX CLIENT CHECKS FAILED",error);mc.stop();}
     }

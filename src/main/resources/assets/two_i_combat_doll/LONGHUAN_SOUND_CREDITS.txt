@@ -1,0 +1,21 @@
+Longhuan crimson codex and tentacle sound credits
+
+Original synthesis under the project LICENSE. The six cues were made using
+seeded noise, oscillator sweeps and decaying modal tones. All audio originates
+in tools/synth/longhuan-audio-20261119.py. No sample packs or recordings were used.
+
+longhuan_codex_open.ogg          Latch and page turn with a falling D4–A3 interval
+longhuan_portal_open.ogg         Intake, release and rolling undertow
+longhuan_tentacle_impact_1.ogg    Tentacle lash, weighted slap and split stone
+longhuan_tentacle_impact_2.ogg    Brighter fracture and higher body pitch
+longhuan_tentacle_impact_3.ogg    Deeper body pitch and muted stone
+longhuan_tentacle_finale.ogg     Heavy last blow with more scattered debris
+
+Each cue is mono 48 kHz Ogg Vorbis for positional playback at a fixed 64-block
+range. The seven regular waves draw from three equally weighted variants.
+The final wave plays the dedicated finale.
+
+To reproduce the Ogg assets and decoded WAV auditions, run
+python tools/synth/longhuan-audio-20261119.py --ffmpeg PATH_TO_FFMPEG
+with Python, NumPy, and FFmpeg with libvorbis. The local WAV files and decode
+audit go in verification/longhuan-remake-20261119/audio/.

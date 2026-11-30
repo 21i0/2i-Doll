@@ -9,6 +9,9 @@
       "name": "DepthSampler"
     },
     {
+      "name": "TerrainDepthSampler"
+    },
+    {
       "name": "ClockSampler"
     },
     {
@@ -39,9 +42,11 @@
     { "name": "Planets6", "type": "matrix4x4", "count": 16, "values": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] },
     { "name": "Planets7", "type": "matrix4x4", "count": 16, "values": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] },
     { "name": "PlanetAnchor", "type": "float", "count": 3, "values": [0,18,14] },
+    { "name": "BookContact", "type": "float", "count": 4, "values": [0,0,0,-1] },
     { "name": "ChargeExtra", "type": "float", "count": 1, "values": [0] },
     { "name": "VisualQuality", "type": "float", "count": 1, "values": [3] },
     { "name": "TerrainPass", "type": "float", "count": 1, "values": [0] },
+    { "name": "TerrainDepthReady", "type": "float", "count": 1, "values": [0] },
     { "name": "FloorStyle", "type": "float", "count": 1, "values": [1] },
     {
       "name": "OutSize",

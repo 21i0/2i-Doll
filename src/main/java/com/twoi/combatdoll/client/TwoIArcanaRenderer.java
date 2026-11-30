@@ -6,6 +6,7 @@ import com.mojang.math.Axis;
 import com.twoi.combatdoll.TwoICombatDollMod;
 import com.twoi.combatdoll.config.TwoIVisualConfig;
 import com.twoi.combatdoll.combat.TwoIArcanaTimeline;
+import com.twoi.combatdoll.combat.TwoIBookSlamLayout;
 import com.twoi.combatdoll.combat.DollCombatAccess;
 import com.twoi.combatdoll.combat.LonghuanBookFlightGoal;
 import com.twoi.combatdoll.client.compat.LegacyStarfieldVisuals;
@@ -14,13 +15,12 @@ import com.twoi.combatdoll.companion.dimension.world.TwoIStarfieldDimensions;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -41,6 +41,9 @@ public final class TwoIArcanaRenderer {
             "textures/effect/scarlet_codex.png");
     private static final RenderType TYPE = RenderType.entityTranslucentEmissive(ATLAS, false);
     private static final RenderType SCARLET_TYPE = RenderType.entityTranslucentEmissive(SCARLET_ATLAS, false);
+    public static final ResourceLocation SCARLET_ARMS_ATLAS = ResourceLocation.fromNamespaceAndPath(TwoICombatDollMod.MODID,
+            "textures/effect/scarlet_octopus.png");
+    private static final RenderType SCARLET_ARMS_TYPE = RenderType.entityTranslucentEmissive(SCARLET_ARMS_ATLAS, false);
     private static final List<LivingEntity> CASTERS = new ArrayList<>(4);
     // Supporting books are ordinary companion geometry, independent of the
     // four expensive simultaneous spell scenes allowed by CASTERS.
@@ -53,22 +56,22 @@ public final class TwoIArcanaRenderer {
     private static final float[] SOLID = {.504F, .635F, .51F, .641F};
     private static final float[] RED_COVER = {0, 0, .5F, .5F};
     private static final float[] PARCHMENT = {.5F, 0, 1, 368F/1024};
+    private static final float[] PAGE_EDGE = {514F/1024,386F/1024,894F/1024,510F/1024};
     private static final float[] HEX_EYE = {0, .5F, .5F, 1};
     private static final float[] IRIS = {896F/1024, 384F/1024, 1, .5F};
-    private static final float[] ROSE = {.5F, .5F, 1, 1};
+    private static final int ROSE_TOP = 596;
+    private static final float[] ROSE = {.5F, ROSE_TOP/1024F, 1, 1};
+    private static final float[] FALLBACK_LIDS = {518F/1024,516F/1024,764F/1024,591F/1024};
+    private static final float[] FALLBACK_VEINS = {770F/1024,516F/1024,1016F/1024,591F/1024};
     private static final float[] RED_SOLID = {1020F/1024, 1020F/1024, 1020F/1024, 1020F/1024};
     private static final int SCARLET = 0xD52646, IVORY = 0xF3C7B1;
     private static final IdentityHashMap<LivingEntity,RoseBed> ROSE_BEDS = new IdentityHashMap<>();
+    private static final IdentityHashMap<LivingEntity, BookContacts> BOOK_CONTACTS = new IdentityHashMap<>();
     private static net.minecraft.client.multiplayer.ClientLevel lastLevel;
     private static int lastVertices;
     private static int lastTentacles, lastTentacleVertices, lastBookSlam = -1;
     private static int lastPortals,lastPortalVertices,lastPortalOpeningOnly;
     private static float lastPortalEyeGap=Float.POSITIVE_INFINITY,lastPortalRootError,lastPortalRootRadius;
-    // Deliberately separate, asymmetric openings. These are not anchored to
-    // the eyelid or the seal's vertices; depth offsets give real parallax.
-    private static final float[][] PORTALS={
-            {-20,8,2},{18,11,0},{-27,-3,3},{25,-5,-1},
-            {-10,21,-1},{12,23,3},{-33,14,5},{33,16,5}};
     public static float spellMode, spellAge=-1, spellChargeExtra;
     private TwoIArcanaRenderer() { }
     public static int lastVertices() { return lastVertices; }
@@ -115,7 +118,7 @@ public final class TwoIArcanaRenderer {
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         if (lastLevel != mc.level) {
-            CASTERS.clear(); BOOK_RIDERS.clear(); SWORD_RIDERS.clear(); ROSE_BEDS.clear(); lastLevel = mc.level;
+            CASTERS.clear(); BOOK_RIDERS.clear(); SWORD_RIDERS.clear(); ROSE_BEDS.clear(); BOOK_CONTACTS.clear(); lastLevel = mc.level;
             TwoIArcanaPost.close();
         }
         if (mc.level == null || mc.player == null) return;
@@ -139,6 +142,7 @@ public final class TwoIArcanaRenderer {
                 .thenComparingDouble(doll -> doll.distanceToSqr(mc.player)));
         if (CASTERS.size() > 4) CASTERS.subList(4, CASTERS.size()).clear();
         ROSE_BEDS.keySet().removeIf(entity -> !CASTERS.contains(entity));
+        BOOK_CONTACTS.keySet().removeIf(entity -> !CASTERS.contains(entity));
     }
 
     @SubscribeEvent public static void render(RenderLevelStageEvent event) {
@@ -177,9 +181,17 @@ public final class TwoIArcanaRenderer {
                 }else if(state.kind()==com.twoi.combatdoll.combat.WeaponKind.SWORD){
                     mainEye=state.stageAnchor(doll).subtract(camera);mainAnchor=mainEye;
                     mainGround=state.sceneOrigin(doll).subtract(camera);chargeExtra=0;
+                }else if(state.kind()==com.twoi.combatdoll.combat.WeaponKind.AXOLOTL){
+                    mainEye=state.stageAnchor(doll).subtract(camera);mainAnchor=state.sceneOrigin(doll).subtract(camera);
+                    mainGround=state.target(doll).subtract(camera);chargeExtra=0;
                 }else{
-                    mainEye=doll.getPosition(partial).add(direction(doll).scale(14)).add(0,18,0).subtract(camera);
-                    mainAnchor=mainEye;mainGround=doll.getPosition(partial).subtract(camera);chargeExtra=0;
+                    mainEye=state.stageAnchor(doll).subtract(camera);
+                    Vec3 origin = state.sceneOrigin(doll);
+                    mainGround = origin.subtract(camera);
+                    int wave = TwoIArcanaTimeline.bookSlamAt(age);
+                    mainAnchor = wave < 0 ? mainGround :
+                            bookContacts(doll, origin, state.target(doll), age).hits[wave].subtract(camera);
+                    chargeExtra = 0;
                 }
                 mainNormal = mainEye.normalize().scale(-1);
                 takeover = takeover(doll,age) * proximity;
@@ -223,7 +235,7 @@ public final class TwoIArcanaRenderer {
                     if(age>=TwoIArcanaTimeline.DURATION)continue;
                     if(!TwoIArcanaPost.worldAvailable()){
                         float alpha=TwoIArcanaTimeline.takeover(age);
-                        if(book)floorCracks(mesh,doll.getPosition(partial),time,alpha);
+                        if(book)floorCracks(mesh,DollCombatAccess.state(doll).sceneOrigin(doll),time,alpha);
                         else floorWater(mesh,doll.getPosition(partial),time,alpha);
                     }
                     if(book)spell(mesh,doll,age,time,partial,i++<2);
@@ -234,8 +246,8 @@ public final class TwoIArcanaRenderer {
                         riddenBook(mesh,rider,time,partial);
                 total+=mesh.vertices;mc.renderBuffers().bufferSource().endBatch(type);
             }
-            // The staff uses its own pixel atlas. Request it only after both
-            // scene consumers have been fully ended, then finish it before AX.
+            total += renderScarletArms(pose, mc.renderBuffers().bufferSource(), partial, mc.level);
+            // The staff uses its own pixel atlas. Finish it before AX.
             total+=renderStaffWeapons(pose,mc.renderBuffers().bufferSource(),time,partial,camera);
             total+=PistonSwordFlightRenderer.render(pose,mc.renderBuffers().bufferSource(),SWORD_RIDERS,partial,camera);
             for(LivingEntity doll:CASTERS){
@@ -430,30 +442,36 @@ public final class TwoIArcanaRenderer {
     }
 
     private static void floorCracks(Mesh m, Vec3 center, float time, float alpha) {
-        for (int i = 0; i < 12; i++) {
-            double a = i * Math.PI * 2 / 12 + time * .002;
-            float reach = 1.6F + (i % 4) * .46F;
-            Vec3 p = center.add(Math.cos(a) * .16, .032, Math.sin(a) * .16);
-            Vec3 q = center.add(Math.cos(a) * reach, .032, Math.sin(a) * reach);
-            m.beam(p, q, .018F, i % 3 == 0 ? IVORY : SCARLET, alpha * .62F);
-            for (int branch = 1; branch < 3; branch++) {
-                float along = reach * (branch * .28F);
-                Vec3 base = center.add(Math.cos(a) * along, .034, Math.sin(a) * along);
-                double side = a + (branch % 2 == 0 ? .72 : -.72);
-                Vec3 end = base.add(Math.cos(side) * (.34F + branch * .08F), .004, Math.sin(side) * (.34F + branch * .08F));
-                m.beam(base, end, .010F, SCARLET, alpha * .42F);
+        for (int i = 0; i < 9; i++) {
+            double a=i*Mth.TWO_PI/9+.16*Math.sin(i*5.7);
+            float reach=1.5F+(i*7%9)*.32F;
+            float ember=alpha*(.58F+.18F*Mth.sin(time*.11F+i));
+            Vec3 previous=center.add(Math.cos(a)*.19,.031,Math.sin(a)*.19);
+            for(int joint=1;joint<=5;joint++){
+                double angle=a+.13*Math.sin(joint*2.89+i*1.7);
+                double radius=reach*joint*.20;
+                Vec3 next=center.add(Math.cos(angle)*radius,.031,Math.sin(angle)*radius);
+                m.beam(previous,next,.044F-joint*.005F,0x310B14,alpha*.85F);
+                m.beam(previous.add(0,.004,0),next.add(0,.004,0),.017F-joint*.002F,0xE53B49,ember);
+                if(joint==2||joint==4){
+                    double branch=angle+(joint==2?-.92:.74);
+                    Vec3 endpoint=next.add(Math.cos(branch)*.39,.006,Math.sin(branch)*.39);
+                    m.beam(next,endpoint,.009F,0xBF293A,ember*.7F);
+                }
+                previous=next;
             }
         }
     }
 
     private static void spell(Mesh m, LivingEntity doll, float age, float time, float partial, boolean sky) {
         float presence = TwoIArcanaTimeline.presence(age), domain = TwoIArcanaTimeline.domain(age);
-        Vec3 center = doll.getPosition(partial), aim = DollCombatAccess.state(doll).target(doll);
-        Vec3 direction = direction(doll);
+        var cast=DollCombatAccess.state(doll);
+        Vec3 center = cast.sceneOrigin(doll), aim = cast.target(doll);
+        Vec3 direction = TwoIBookSlamLayout.forward(center,aim);
         // A thorn-bound leather codex opens from its spine, rather than a green
         // eye floating in front of two unrelated page planes.
         if(!LonghuanBookFlightGoal.riding(doll)) {
-            m.pose.pushPose(); m.at(center.add(direction.scale(.65)).add(0, .72 + Math.sin(time * .065) * .045, 0));
+            m.pose.pushPose(); m.at(doll.getPosition(partial).add(direction.scale(.65)).add(0, .72 + Math.sin(time * .065) * .045, 0));
             m.pose.mulPose(Axis.YP.rotation((float)Math.atan2(direction.x, direction.z)));
             m.pose.mulPose(Axis.XP.rotationDegrees(-12));
             m.book(time, presence, 1.35F,TwoIArcanaTimeline.smooth(0,38,age)); m.pose.popPose();
@@ -466,126 +484,185 @@ public final class TwoIArcanaRenderer {
             double y = ((i * .618 + time * .002) % 1.0) * 2.2;
             m.star(center.add(Math.cos(a) * .8, y, Math.sin(a) * .8), .018F, i % 3 == 0 ? IVORY : SCARLET, presence * .55F);
         }
-        Vec3 eye = center.add(direction.scale(14)).add(0, 18, 0);
+        Vec3 eye = cast.stageAnchor(doll);
         if (sky && domain > .001F && !TwoIArcanaPost.worldAvailable()) {
             m.pose.pushPose(); m.at(eye);
             m.pose.mulPose(Minecraft.getInstance().gameRenderer.getMainCamera().rotation());
-            float reveal=TwoIArcanaTimeline.smooth(12,78,age);
-            m.sprite(-22,-22,0,44,44,HEX_EYE,0xFFFFFF,domain*reveal,0);
+            m.fallbackEye(age,time,domain);
             m.pose.popPose();
         }
-        if(sky)tentacles(m,eye,center,aim,direction,age,presence);
     }
 
-    /** Separate black cavities open first. Eight groups strike on the original
-     * server clock; no limb grows from the eye, and only the server deals damage. */
-    private static void tentacles(Mesh m,Vec3 eye,Vec3 center,Vec3 aim,Vec3 forward,float age,float presence){
-        lastTentacles=lastTentacleVertices=0;resetPortals();
-        int portals=quality()==1?4:quality()==2?6:8;
-        Vec3 right=forward.cross(new Vec3(0,1,0)).normalize(),up=new Vec3(0,1,0);
-        lastBookSlam=TwoIArcanaTimeline.bookSlamAt(age);
-        Vec3[] curve=new Vec3[13];
-        for(int portal=0;portal<portals;portal++){
-            float born=58+(portal%4)*2;
-            float open=TwoIArcanaTimeline.smooth(born,born+9,age)*(1-TwoIArcanaTimeline.smooth(214,220,age));
-            if(open<.002F)continue;
-            float emerge=TwoIArcanaTimeline.smooth(76+(portal%4)*2,85+(portal%4)*2,age)
-                    *(1-TwoIArcanaTimeline.smooth(198,213,age));
-            var location=PORTALS[portal];
-            Vec3 mouth=eye.add(right.scale(location[0])).add(0,location[1],0).add(forward.scale(location[2]));
-            // Fixed world-space mouths face the summoning field rather than
-            // standing vertically like bowls seen from underneath. They keep
-            // real side-view depth; this orientation never follows the camera.
-            Vec3 normal=center.add(0,1.7,0).subtract(mouth).normalize();
-            Vec3 baseU=up.cross(normal).normalize(),baseV=normal.cross(baseU).normalize();
-            float radius=2.8F+(portal%3)*.35F;
-            double turn=(portal%2==0?-.28:.35)+portal*.08;
-            Vec3 axisU=baseU.scale(Math.cos(turn)).add(baseV.scale(Math.sin(turn)));
-            Vec3 axisV=baseU.scale(-Math.sin(turn)).add(baseV.scale(Math.cos(turn)));
-            int beforePortal=m.vertices;
-            m.portal(mouth,axisU,axisV,normal,radius,open,presence,age,portal,false);
-            lastPortalVertices+=m.vertices-beforePortal;lastPortals++;
-            lastPortalEyeGap=Math.min(lastPortalEyeGap,(float)mouth.distanceTo(eye)-radius*1.18F);
-            if(emerge<.002F)lastPortalOpeningOnly++;
-            if(emerge>=.002F)for(int limb=0;limb<2;limb++){
-                int beforeTube=m.vertices,i=portal*2+limb,group=(portal+limb*4)%8;
-                float strike=TwoIArcanaTimeline.bookSlamTick(group);
-                float down=TwoIArcanaTimeline.smooth(strike-7,strike,age);
-                down=down*down*down*(1-TwoIArcanaTimeline.smooth(strike+1,strike+10,age));
-                float lift=TwoIArcanaTimeline.smooth(strike-12,strike-7,age)*(1-down);
-                float hand=limb==0?-1:1;
-                Vec3 root=mouth.add(normal.scale(-.9)).add(axisU.scale(hand*.70));
-                Vec3 delta=root.subtract(mouth);
-                lastPortalRootError=Math.max(lastPortalRootError,(float)Math.abs(delta.dot(normal)+.9));
-                lastPortalRootRadius=Math.max(lastPortalRootRadius,(float)Math.hypot(delta.dot(axisU),delta.dot(axisV))/radius);
-                double sway=Math.sin(age*.042+i*1.73)*.65;
-                // First tangent points OUT of the cavity; only then does the
-                // limb arch and curl. It cannot be read as an eyelid attachment.
-                Vec3 rest=mouth.add(normal.scale(6.5+(portal%3))).add(right.scale(hand*(3.7+sway)))
-                        .add(0,-2.3+Math.sin(age*.036+i)*1.2+lift*5.5,0);
-                Vec3 field=center.add(forward.scale(12));
-                double a=i*2.39996323,r=2+(i%7)*.85;
-                Vec3 ground=field.add(Math.cos(a)*r, .075,Math.sin(a)*r);
-                Vec3 tip=rest.lerp(ground,down);
-                Vec3 handle1=root.add(normal.scale(6.0)).add(axisU.scale(hand*.5)).add(0,lift*2,0);
-                Vec3 handle2=rest.add(right.scale(hand*(3.0+sway))).add(0,4.8+lift*2,0);
-                handle2=handle2.lerp(ground.add(0,6.5,0).add(right.scale(hand*1.4)),down);
-                for(int j=0;j<curve.length;j++){
-                    double t=(double)j/(curve.length-1)*emerge,u=1-t;
-                    curve[j]=root.scale(u*u*u).add(handle1.scale(3*u*u*t))
-                            .add(handle2.scale(3*u*t*t)).add(tip.scale(t*t*t));
-                    // The distal body lays down and bends along the rock at
-                    // contact, instead of a needle tip merely stabbing it.
-                    float contact=down*TwoIArcanaTimeline.smooth(.62F,.88F,(float)t);
-                    Vec3 laid=ground.add(right.scale(hand*(1-t)*7)).add(0,Math.sin((1-t)*Math.PI)*.55,0);
-                    curve[j]=curve[j].lerp(laid,contact);
-                }
-                float tubeAlpha=presence*emerge;
-                m.tube(curve,1.12F+(i%3)*.12F,tubeAlpha);
-                lastTentacles++;
-                float after=age-strike;
-                if(after>=0&&after<10){
-                    float flash=(float)Math.exp(-after*.38)*presence,reach=1.1F+after*.60F;
-                    for(int k=0;k<8;k++){
-                        double aa=k*Math.PI/4;
-                        Vec3 p=ground.add(Math.cos(aa)*reach,.035,Math.sin(aa)*reach);
-                        Vec3 q=ground.add(Math.cos(aa+.36)*reach,.035,Math.sin(aa+.36)*reach);
-                        m.beam(p,q,.045F,SCARLET,flash*.8F);
-                    }
-                }
-                lastTentacleVertices+=m.vertices-beforeTube;
+    private static int renderScarletArms(PoseStack pose, MultiBufferSource.BufferSource buffers, float partial,
+                                         net.minecraft.client.multiplayer.ClientLevel level) {
+        int slots = 2;
+        Mesh mesh = null;
+        for (LivingEntity actor : CASTERS) {
+            var cast = DollCombatAccess.state(actor);
+            if (actor.isRemoved() || actor.level() != level || cast.kind() != com.twoi.combatdoll.combat.WeaponKind.BOOK) continue;
+            float age = age(actor, partial);
+            if (age < 0 || age >= TwoIArcanaTimeline.DURATION) continue;
+            if (age > TwoIArcanaTimeline.BOOK_PORTAL_OPEN) {
+                if (mesh == null) mesh = new Mesh(pose, buffers.getBuffer(SCARLET_ARMS_TYPE), true);
+                Vec3 center = cast.sceneOrigin(actor), aim = cast.target(actor);
+                bookTentacles(mesh, actor, cast.stageAnchor(actor), center, aim, TwoIBookSlamLayout.forward(center, aim),
+                        age, TwoIArcanaTimeline.presence(age));
             }
-            // Draw the opaque black lip after the limbs. It occludes the
-            // buried root while the exterior shaft passes through the hole.
-            beforePortal=m.vertices;
-            m.portal(mouth,axisU,axisV,normal,radius,open,presence,age,portal,true);
-            lastPortalVertices+=m.vertices-beforePortal;
+            if (--slots == 0) break;
+        }
+        if (mesh == null) return 0;
+        buffers.endBatch(SCARLET_ARMS_TYPE);
+        return mesh.vertices;
+    }
+
+    private static final class BookContacts {
+        final long castStart;
+        final Vec3[] hits = new Vec3[TwoIArcanaTimeline.bookSlamCount()];
+        int nextStrike;
+
+        BookContacts(long castStart) {
+            this.castStart = castStart;
         }
     }
 
-    private record RoseBed(Vec3 origin, Vec3[] roots, float bornAge) { }
+    private static void bookTentacles(Mesh mesh, LivingEntity actor, Vec3 eye, Vec3 center, Vec3 aim,
+                                      Vec3 forward, float age, float presence) {
+        tentacles(mesh, eye, forward, age, presence, bookContacts(actor, center, aim, age).hits);
+    }
+
+    private static BookContacts bookContacts(LivingEntity actor, Vec3 center, Vec3 aim, float age) {
+        var layout = BOOK_CONTACTS.get(actor);
+        long castStart = DollCombatAccess.state(actor).start();
+        if (layout == null || layout.castStart != castStart) {
+            layout = new BookContacts(castStart);
+            for (int wave = 0; wave < layout.hits.length; wave++)
+                layout.hits[wave] = TwoIBookSlamLayout.impact(actor.level(), center, aim, wave);
+            BOOK_CONTACTS.put(actor, layout);
+        }
+        // The terrain can change between the portal opening and the actual strike.
+        while (layout.nextStrike < layout.hits.length && age >= TwoIArcanaTimeline.bookSlamTick(layout.nextStrike)) {
+            int wave = layout.nextStrike++;
+            layout.hits[wave] = TwoIBookSlamLayout.impact(actor.level(), center, aim, wave);
+        }
+        return layout;
+    }
+
+    // Standalone geometry captures use a flat field in their supplied world basis.
+    private static void tentacles(Mesh mesh, Vec3 eye, Vec3 center, Vec3 aim, Vec3 forward, float age, float presence) {
+        Vec3[] hits = new Vec3[TwoIArcanaTimeline.bookSlamCount()];
+        for (int wave = 0; wave < hits.length; wave++) hits[wave] = TwoIBookSlamLayout.contact(center, forward, wave);
+        tentacles(mesh, eye, forward, age, presence, hits);
+    }
+
+    private static void tentacles(Mesh mesh, Vec3 eye, Vec3 forward, float age, float presence, Vec3[] hits) {
+        lastTentacles = lastTentacleVertices = 0;
+        resetPortals();
+        lastBookSlam = TwoIArcanaTimeline.bookSlamAt(age);
+        int quality = quality(), portals = quality * 2 + 2;
+        Vec3 up = ScarletOctopus.UP;
+        Vec3 right = forward.cross(up).normalize();
+        float alpha = Math.max(presence, TwoIArcanaTimeline.smooth(54, 92, age)
+                * (1 - TwoIArcanaTimeline.smooth(192, 219, age)) * .98F);
+        var rig = new ScarletOctopus();
+        // Render distant mouths first so their cavity and rim stay behind the nearer arms.
+        for (int portal = portals - 1; portal >= 0; portal--) {
+            float born = TwoIArcanaTimeline.BOOK_PORTAL_OPEN + (portal % 4) * 2;
+            float open = TwoIArcanaTimeline.smooth(born, born + 9, age) * (1 - TwoIArcanaTimeline.smooth(211, 220, age));
+            if (open < .002F) continue;
+            float emerge = TwoIArcanaTimeline.smooth(76 + (portal % 4) * 2, 90 + (portal % 4) * 2, age)
+                    * (1 - TwoIArcanaTimeline.smooth(207, 214, age));
+            Vec3 mouth = TwoIBookSlamLayout.portal(eye, forward, portal);
+            double hand = portal % 2 == 0 ? -1 : 1;
+            Vec3 normal = forward.scale(-1).add(right.scale(-hand * .36)).add(0, -.36, 0).normalize();
+            Vec3 baseU = up.cross(normal).normalize(), baseV = normal.cross(baseU).normalize();
+            boolean paired = portal + portals < hits.length;
+            float radius = paired ? 4.55F : portal < 2 ? 4.1F : 3.45F;
+            double tilt = hand * (.27 + (portal % 3) * .23);
+            Vec3 u = baseU.scale(Math.cos(tilt)).add(baseV.scale(Math.sin(tilt)));
+            Vec3 v = baseU.scale(-Math.sin(tilt)).add(baseV.scale(Math.cos(tilt)));
+            int before = mesh.vertices;
+            ScarletOctopus.rift(mesh, mouth, u, v, normal, radius, open, alpha, age, portal, false);
+            lastPortalVertices += mesh.vertices - before;
+            lastPortals++;
+            lastPortalEyeGap = Math.min(lastPortalEyeGap, (float)mouth.distanceTo(eye) - radius * 1.35F);
+            if (emerge < .002F) lastPortalOpeningOnly++;
+            else for (int wave = portal; wave < hits.length; wave += portals) {
+                int beforeArm = mesh.vertices;
+                boolean upper = wave != portal;
+                double offset = paired ? (upper ? 1.44 : -1.44) : 0;
+                Vec3 root = mouth.add(normal.scale(-.9)).add(u.scale(offset));
+                Vec3 delta = root.subtract(mouth);
+                lastPortalRootError = Math.max(lastPortalRootError, (float)Math.abs(delta.dot(normal) + .9));
+                lastPortalRootRadius = Math.max(lastPortalRootRadius, (float)Math.hypot(delta.dot(u), delta.dot(v)) / radius);
+                Vec3 ground = hits[wave];
+                int armQuality = wave < 2 ? quality : Math.min(quality, 2);
+                rig.arm(mesh, root, normal, right, forward, ground, age, emerge, alpha * Math.min(1, emerge * 2), wave, armQuality, paired, upper);
+                lastTentacles++;
+                float after = age - TwoIArcanaTimeline.bookSlamTick(wave);
+                if (after >= 0 && after < 10) scarletLanding(mesh, ground, right, forward, after, alpha, quality);
+                lastTentacleVertices += mesh.vertices - beforeArm;
+            }
+            before = mesh.vertices;
+            ScarletOctopus.rift(mesh, mouth, u, v, normal, radius, open, alpha, age, portal, true);
+            lastPortalVertices += mesh.vertices - before;
+        }
+    }
+
+    private static void scarletLanding(Mesh mesh, Vec3 ground, Vec3 right, Vec3 forward, float after, float alpha, int quality) {
+        double seed = ground.x * .73 + ground.z * .29;
+        float light = alpha * (1 - TwoIArcanaTimeline.smooth(3, 10, after));
+        int splinters = quality == 1 ? 5 : 9;
+        boolean geometryFloor = !TwoIArcanaPost.worldAvailable();
+        for (int i = 0; i < splinters; i++) {
+            double angle = seed + i * 2.399963;
+            Vec3 out = right.scale(Math.cos(angle)).add(forward.scale(Math.sin(angle)));
+            Vec3 across = new Vec3(-out.z, 0, out.x);
+            if (geometryFloor && i < 5) {
+                double radius = Math.min(2.9, .3 + after * .64);
+                Vec3 fork = ground.add(out.scale(radius * .52)).add(across.scale(.18));
+                mesh.beam(ground, fork, .035F, 0xD35E64, light * .84F);
+                mesh.beam(fork, ground.add(out.scale(radius)), .021F, 0xAB414F, light);
+            }
+            double drift = after * (.19 + .044 * (i % 4));
+            double height = after * (.78 + .13 * (i % 3) - after * .093);
+            if (height <= 0) continue;
+            Vec3 chip = ground.add(out.scale(.28 + drift)).add(0, height, 0);
+            double roll = angle + after * .45;
+            double size = .15 + .05 * (i % 3);
+            Vec3 ridge = chip.add(across.scale(size * Math.cos(roll))).add(0, size * Math.sin(roll), 0);
+            Vec3 tip = chip.add(out.scale(size * 1.9)).add(0, size * .43, 0);
+            Vec3 heel = chip.subtract(out.scale(size * .85));
+            Vec3 edge = chip.subtract(across.scale(size * .91));
+            // Two planes leave a chipped red edge and a dark underside as each flake tumbles.
+            mesh.tubePoint(heel, ScarletOctopus.UP, 0x4D2434, light);
+            mesh.tubePoint(ridge, ScarletOctopus.UP, 0xF0A08B, light);
+            mesh.tubePoint(tip, ScarletOctopus.UP, 0xBC665F, light);
+            mesh.tubePoint(edge, ScarletOctopus.UP, 0x563143, light);
+            mesh.beam(heel, ridge, .027F, 0xF39785, light * .72F);
+        }
+    }
+
+    private record RoseBed(long castStart, Vec3[] roots) { }
 
     private static void roses(Mesh m,LivingEntity actor,float age,float presence) {
         if(age<70){ROSE_BEDS.remove(actor);return;}
+        var cast = DollCombatAccess.state(actor);
+        Vec3 origin = cast.sceneOrigin(actor);
         RoseBed bed=ROSE_BEDS.get(actor);
         int count=quality()==1?20:quality()==2?30:40;
-        if(bed==null||bed.origin.distanceToSqr(actor.position())>4||age<bed.bornAge||bed.roots.length!=count){
+        if(bed==null||bed.castStart!=cast.start()||bed.roots.length!=count){
             Vec3[] roots=new Vec3[count];
             var level=actor.level();
+            boolean outdoors=TwoIBookSlamLayout.openSky(level,origin);
             for(int i=0;i<count;i++){
-                double a=i*2.39996323, radius=2.0+Math.sqrt((i+.5)/count)*16;
-                double x=actor.getX()+Math.cos(a)*radius,z=actor.getZ()+Math.sin(a)*radius;
+                double a=i*2.39996323, radius=2.0+Math.sqrt((i+.5)/count)*19;
+                double x=origin.x+Math.cos(a)*radius,z=origin.z+Math.sin(a)*radius;
                 // A small, once-per-cast scan anchors flowers to real local floor
                 // surfaces without spawning blocks, entities, particles or jobs.
-                for(int dy=3;dy>=-5;dy--){
-                    BlockPos pos=BlockPos.containing(x,actor.getY()+dy,z);
-                    if(!level.hasChunkAt(pos))continue;
-                    var shape=level.getBlockState(pos).getCollisionShape(level,pos);
-                    if(shape.isEmpty()||!level.getBlockState(pos.above()).getCollisionShape(level,pos.above()).isEmpty())continue;
-                    roots[i]=new Vec3(x,pos.getY()+shape.max(Direction.Axis.Y)+.018,z);break;
-                }
+                double y=TwoIBookSlamLayout.surfaceHeight(level,x,origin.y,z,5,outdoors);
+                if(Double.isFinite(y)) roots[i]=new Vec3(x,y+.018,z);
             }
-            bed=new RoseBed(actor.position(),roots,age);ROSE_BEDS.put(actor,bed);
+            bed=new RoseBed(cast.start(),roots);ROSE_BEDS.put(actor,bed);
         }
         Vec3 camera=Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         for(int i=0;i<bed.roots.length;i++){
@@ -597,11 +674,12 @@ public final class TwoIArcanaRenderer {
                 Vec3 end=root.add(Math.cos(a)*(.28+growth*.34),.004,Math.sin(a)*(.28+growth*.34));
                 m.beam(root,end,.009F,SCARLET,presence*growth*.65F);
             }
-            float size=(.95F+(i%5)*.09F)*growth;
+            float size=(.91F+(i*7%9)*.095F+(i<5?.42F:0))*growth;
             m.pose.pushPose();m.at(root);
             m.pose.mulPose(Axis.YP.rotation((float)Math.atan2(camera.x-root.x,camera.z-root.z)));
             // The transparent image includes its stem, whose base is at y=451/512.
-            m.sprite(-size*.5F,-size*(61F/512),0,size,size,ROSE,0xFFFFFF,presence,0);
+            int petals=switch(i%4){case 0->0xFFF4EE;case 1->0xE7ADA5;default->0xFFD6CB;};
+            m.sprite(-size*.5F,-size*(61F/512),0,size,size*(1024-ROSE_TOP)/512F,ROSE,petals,presence,0);
             m.pose.popPose();
         }
     }
@@ -715,92 +793,21 @@ public final class TwoIArcanaRenderer {
             point(p, u, top, color, alpha); point(q, u, top, color, alpha);
             point(r, u, bottom, color, alpha); point(s, u, bottom, color, alpha);
         }
-        /** A finite black cavity, not a billboard. Rear bowl precedes the tube,
-         * front lip follows it; world-space depth and the rim hide the root. */
-        void portal(Vec3 center,Vec3 u,Vec3 v,Vec3 normal,float radius,float open,float alpha,float age,int seed,boolean lip){
-            final int segments=24;
-            float sx=radius*open,sy=radius*.76F*(float)Math.sqrt(open);
-            Vec3 back=center.add(normal.scale(-2.4));
-            for(int i=0;i<segments;i++){
-                double a=i*Math.PI*2/segments,b=(i+1)*Math.PI*2/segments;
-                double ja=1+.035*Math.sin(a*3+seed),jb=1+.035*Math.sin(b*3+seed);
-                Vec3 pa=center.add(u.scale(Math.cos(a)*sx*ja)).add(v.scale(Math.sin(a)*sy*ja));
-                Vec3 pb=center.add(u.scale(Math.cos(b)*sx*jb)).add(v.scale(Math.sin(b)*sy*jb));
-                if(!lip){
-                    Vec3 ba=back.add(u.scale(Math.cos(a)*sx*.79)).add(v.scale(Math.sin(a)*sy*.79));
-                    Vec3 bb=back.add(u.scale(Math.cos(b)*sx*.79)).add(v.scale(Math.sin(b)*sy*.79));
-                    portalQuad(back,ba,bb,back,normal,0x010005,alpha);
-                    float shade=(float)(.5+.5*Math.sin(a+age*.014+seed));
-                    int color=((int)(8+shade*10)<<16)|((int)(2+shade*2)<<8)|(int)(10+shade*8);
-                    portalQuad(ba,pa,pb,bb,normal,color,alpha);
-                    // Sparse broken currents remain INSIDE the black bowl.
-                    if(i%3==seed%3){
-                        Vec3 ca=back.add(u.scale(Math.cos(a+age*.006)*sx*.51)).add(v.scale(Math.sin(a+age*.006)*sy*.51)).add(normal.scale(.04));
-                        Vec3 cb=back.add(u.scale(Math.cos(b+age*.006)*sx*.51)).add(v.scale(Math.sin(b+age*.006)*sy*.51)).add(normal.scale(.04));
-                        beam(ca,cb,.025F,0x240B29,alpha*.65F);
-                    }
-                }else{
-                    double oa=1.20+.055*Math.sin(a*5+seed),ob=1.20+.055*Math.sin(b*5+seed);
-                    Vec3 outerA=center.add(u.scale(Math.cos(a)*sx*oa)).add(v.scale(Math.sin(a)*sy*oa)).add(normal.scale(.18));
-                    Vec3 outerB=center.add(u.scale(Math.cos(b)*sx*ob)).add(v.scale(Math.sin(b)*sy*ob)).add(normal.scale(.18));
-                    portalQuad(pa,outerA,outerB,pb,normal,0x050207,alpha);
-                    Vec3 innerA=pa.add(normal.scale(.06)).lerp(outerA,.07),innerB=pb.add(normal.scale(.06)).lerp(outerB,.07);
-                    portalQuad(pa.add(normal.scale(.065)),innerA,innerB,pb.add(normal.scale(.065)),normal,
-                            i%5==0?0x541329:0x290A1D,alpha*.88F);
-                }
-            }
+        void tubePoint(Vec3 p, Vec3 normal, int color, float alpha) {
+            tubePoint(p.x, p.y, p.z, normal.x, normal.y, normal.z, color, alpha);
         }
-        private void portalQuad(Vec3 a,Vec3 b,Vec3 c,Vec3 d,Vec3 normal,int color,float alpha){
-            tubePoint(a,normal,color,alpha);tubePoint(b,normal,color,alpha);
-            tubePoint(c,normal,color,alpha);tubePoint(d,normal,color,alpha);
+        void tubePoint(double x, double y, double z, double nx, double ny, double nz, int color, float alpha) {
+            tubePoint(x, y, z, nx, ny, nz, RED_SOLID[0], RED_SOLID[1], color, alpha);
         }
-        /** Quad tube with transported tangent frames and a tapered closed tip. */
-        void tube(Vec3[] path,float radius,float alpha){
-            final int sides=6;
-            Vec3[] prior=new Vec3[sides],next=new Vec3[sides];
-            Vec3 oldSide=null;
-            Vec3 light=new Vec3(-.35,.8,-.48).normalize();
-            for(int ring=0;ring<path.length;ring++){
-                Vec3 tangent=path[Math.min(path.length-1,ring+1)].subtract(path[Math.max(0,ring-1)]).normalize();
-                Vec3 side=oldSide==null?tangent.cross(Math.abs(tangent.y)<.9?new Vec3(0,1,0):new Vec3(1,0,0)).normalize():
-                        oldSide.subtract(tangent.scale(oldSide.dot(tangent))).normalize();
-                if(side.lengthSqr()<.1)side=new Vec3(1,0,0);
-                Vec3 up=tangent.cross(side).normalize();oldSide=side;
-                double t=(double)ring/(path.length-1);
-                // Keep a fleshy distal limb; only its last six percent closes
-                // to a rounded tip. The previous full-length taper read as wire.
-                double r=radius*(.23+.77*Math.pow(1-t,.72))
-                        *(1-TwoIArcanaTimeline.smooth(.94F,1F,(float)t))*(1+.045*Math.sin(t*35));
-                for(int j=0;j<sides;j++){
-                    double a=j*Math.PI*2/sides;
-                    next[j]=path[ring].add(side.scale(Math.cos(a)*r)).add(up.scale(Math.sin(a)*r));
-                }
-                if(ring==0)for(int j=0;j<sides;j++){
-                    tubePoint(path[0],tangent.scale(-1),0x400917,alpha);
-                    tubePoint(next[(j+1)%sides],tangent.scale(-1),0x400917,alpha);
-                    tubePoint(next[j],tangent.scale(-1),0x400917,alpha);
-                    tubePoint(path[0],tangent.scale(-1),0x400917,alpha);
-                }
-                if(ring>0)for(int j=0;j<sides;j++){
-                    int k=(j+1)%sides;
-                    Vec3 normal=side.scale(Math.cos((j+.5)*Math.PI*2/sides)).add(up.scale(Math.sin((j+.5)*Math.PI*2/sides)));
-                    float shade=(float)(.29+Math.max(0,normal.dot(light))*.71);
-                    // A dark claret body, rose-lit ridge and small longitudinal
-                    // grooves read as an organic solid, without additive glare.
-                    int rr=(int)((j==2?178:105)*shade),gg=(int)((j==2?38:12)*shade),bb=(int)((j==2?58:32)*shade);
-                    int color=(rr<<16)|(gg<<8)|bb;
-                    tubePoint(prior[j],normal,color,alpha);tubePoint(prior[k],normal,color,alpha);
-                    tubePoint(next[k],normal,color,alpha);tubePoint(next[j],normal,color,alpha);
-                }
-                Vec3[] swap=prior;prior=next;next=swap;
-            }
-        }
-        private void tubePoint(Vec3 p,Vec3 normal,int color,float alpha){
-            alpha*=TwoIArcanaTimeline.smooth(1.5F,4F,(float)p.distanceTo(camera));
-            out.addVertex(pose.last(),(float)(p.x-camera.x),(float)(p.y-camera.y),(float)(p.z-camera.z))
-                    .setColor((color>>16)&255,(color>>8)&255,color&255,(int)(Math.clamp(alpha,0,1)*255))
-                    .setUv(RED_SOLID[0],RED_SOLID[1]).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0)
-                    .setNormal(pose.last(),(float)normal.x,(float)normal.y,(float)normal.z);vertices++;
+        void tubePoint(double x, double y, double z, double nx, double ny, double nz, float u, float v, int color, float alpha) {
+            double dx = x - camera.x, dy = y - camera.y, dz = z - camera.z;
+            double distance = dx * dx + dy * dy + dz * dz;
+            if (distance < 16) alpha *= TwoIArcanaTimeline.smooth(1.5F, 4F, (float)Math.sqrt(distance));
+            out.addVertex(pose.last(), (float)dx, (float)dy, (float)dz)
+                    .setColor((color >> 16) & 255, (color >> 8) & 255, color & 255, (int)(Math.clamp(alpha, 0, 1) * 255))
+                    .setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0)
+                    .setNormal(pose.last(), (float)nx, (float)ny, (float)nz);
+            vertices++;
         }
         void waterDisc(Vec3 center, float radius, int segments, int color, float alpha) {
             for (int i = 0; i < segments; i++) {
@@ -822,6 +829,47 @@ public final class TwoIArcanaRenderer {
         private void point(Vec3 p, float u, float v, int color, float alpha) {
             vertex((float)(p.x-camera.x), (float)(p.y-camera.y), (float)(p.z-camera.z), u, v, color, alpha);
         }
+        private void fallbackEye(float age,float time,float presence){
+            final float radius=21.2F;
+            for(int triangle=0;triangle<2;triangle++){
+                float draw=TwoIArcanaTimeline.smooth(12+triangle*14,54+triangle*16,age);
+                for(int edge=0;edge<3;edge++){
+                    float visible=Mth.clamp(draw*3-edge,0,1);
+                    if(visible<.001F)continue;
+                    float a=triangle*Mth.PI+edge*Mth.TWO_PI/3,b=a+Mth.TWO_PI/3;
+                    float x=Mth.sin(a)*radius,y=Mth.cos(a)*radius;
+                    float dx=Mth.sin(b)*radius-x,dy=Mth.cos(b)*radius-y;
+                    float length=(float)Math.sqrt(dx*dx+dy*dy)*visible;
+                    pose.pushPose();pose.translate(x,y,triangle*.014F);
+                    pose.mulPose(Axis.ZP.rotation((float)Math.atan2(dy,dx)));
+                    sprite(0,-.64F,0,length,1.28F,RED_SOLID,0x451820,presence,0);
+                    sprite(0,-.37F,.005F,length,.74F,RED_SOLID,0xAE5B45,presence,0);
+                    sprite(0,.20F,.010F,length,.16F,RED_SOLID,0xF67461,presence*.86F,0);
+                    pose.popPose();
+                    sprite(x-.53F,y-.53F,.034F,1.06F,1.06F,RED_SOLID,0xE39465,presence,45);
+                }
+            }
+            float reveal=TwoIArcanaTimeline.smooth(54,68,age)*presence;
+            if(reveal<.001F)return;
+            float blink=0;
+            for(int middle=104;middle<=148;middle+=44)
+                blink=Math.max(blink,TwoIArcanaTimeline.smooth(middle-3,middle,age)
+                        *(1-TwoIArcanaTimeline.smooth(middle,middle+5,age)));
+            float wrath=TwoIArcanaTimeline.smooth(153,192,age);
+            float open=TwoIArcanaTimeline.smooth(54,96,age)*(1-.995F*blink);
+            float height=(10.6F-wrath*1.6F)*open;
+            float aperture=Math.max(.15F,height);
+            float width=23.7F;
+            sprite(-width*.5F,-aperture*.5F,.05F,width,aperture,FALLBACK_LIDS,0xFFFFFF,reveal,0);
+            if(wrath>.001F)
+                sprite(-width*.5F,-aperture*.5F,.055F,width,aperture,FALLBACK_VEINS,0xFFB4AE,reveal*wrath,0);
+            float pupilAlpha=reveal*TwoIArcanaTimeline.smooth(.07F,.42F,open);
+            if(pupilAlpha>.001F){
+                float irisWidth=7.8F,irisHeight=irisWidth*open;
+                float gaze=.55F*Mth.sin(time*.12F)*(1-wrath);
+                sprite(gaze-irisWidth*.5F,-irisHeight*.5F,.06F,irisWidth,irisHeight,IRIS,0xFFFFFF,pupilAlpha,0);
+            }
+        }
         public void book(float time,float alpha,float size){book(time,alpha,size,1);}
         public void book(float time, float alpha, float size,float open) {
             book(time,alpha,size,open,155);
@@ -832,10 +880,14 @@ public final class TwoIArcanaRenderer {
             open=Mth.clamp(open,0,1);
             // Closed leather binding, ivory page block and a real hinged cover.
             box(-.205F,-.30F,-.068F,.41F,.60F,.025F,RED_COVER,0xFFFFFF,alpha);
-            box(-.188F,-.279F,-.041F,.375F,.558F,.095F,PARCHMENT,0xD8B98F,alpha);
+            box(-.188F,-.279F,-.041F,.375F,.558F,.095F,PAGE_EDGE,0xFFFFFF,alpha);
             sprite(-.181F,-.272F,.056F,.36F,.544F,PARCHMENT,0xFFFFFF,alpha,0);
-            box(-.218F,-.307F,-.067F,.035F,.614F,.145F,RED_COVER,0x932039,alpha);
-            for(int i=0;i<4;i++)box(-.225F,-.235F+i*.156F,-.073F,.046F,.025F,.152F,RED_SOLID,0xB99580,alpha);
+            box(-.218F,-.307F,-.067F,.035F,.614F,.145F,RED_SOLID,0x641728,alpha);
+            for(int i=0;i<4;i++){
+                float y=-.235F+i*.156F;
+                box(-.226F,y,-.073F,.046F,.027F,.154F,RED_SOLID,0x8F4F42,alpha);
+                box(-.228F,y+.018F,-.074F,.048F,.005F,.156F,RED_SOLID,0xCF9863,alpha);
+            }
             pose.pushPose();pose.translate(-.205F,0,.072F);
             pose.mulPose(Axis.YP.rotationDegrees(-open*openingDegrees));
             box(0,-.30F,0,.41F,.60F,.025F,RED_COVER,0xFFFFFF,alpha);
@@ -843,24 +895,45 @@ public final class TwoIArcanaRenderer {
             pose.pushPose();pose.translate(.398F,0,-.002F);pose.mulPose(Axis.YP.rotationDegrees(180));
             sprite(.004F,-.278F,0,.386F,.556F,PARCHMENT,0xE3BAA0,alpha,0);
             sprite(.086F,-.13F,.001F,.22F,.26F,HEX_EYE,0xCA7D84,alpha*.75F,0);pose.popPose();
-            // Raised emblem and cornea sit at different physical depths. The
-            // small view-dependent iris displacement simulates the recess;
-            // it derives from the current view transform, never the frame time.
+            // The engraved bezel sits behind a faceted enamel cabochon.
             sprite(.03F,-.17F,.029F,.35F,.35F,HEX_EYE,0xFFFFFF,alpha,0);
             org.joml.Vector3f view=new org.joml.Matrix4f(pose.last().pose()).invert()
                     .transformDirection(new org.joml.Vector3f(0,0,1)).normalize();
-            float dx=Mth.clamp(view.x/Math.max(.25F,Math.abs(view.z)),-1,1)*.009F;
-            float dy=Mth.clamp(view.y/Math.max(.25F,Math.abs(view.z)),-1,1)*.006F;
-            float iris=.35F*166/512;
-            sprite(.205F-iris*.5F+dx,.005F-iris*.5F+dy,.043F,iris,iris,IRIS,0xFFFFFF,alpha,0);
+            float dx=Mth.clamp(view.x/Math.max(.25F,Math.abs(view.z)),-1,1)*.005F;
+            float dy=Mth.clamp(view.y/Math.max(.25F,Math.abs(view.z)),-1,1)*.004F;
+            bookJewel(.205F+dx,.005F+dy,alpha);
             for(int x=0;x<2;x++)for(int y=0;y<2;y++){
                 float px=.012F+x*.362F,py=-.29F+y*.544F;
-                box(px,py,.026F,.025F,.036F,.014F,RED_SOLID,0xC7A28F,alpha);
+                box(px,py,.025F,.023F,.032F,.008F,RED_SOLID,0x9B5D49,alpha);
+                box(px+.006F,py+.009F,.033F,.011F,.014F,.004F,RED_SOLID,0xDAA577,alpha);
             }
             pose.popPose();
-            // A short woven crimson bookmark, no floating eye/data halo.
-            box(.12F,-.369F,-.015F,.036F,.105F,.008F,RED_SOLID,0x9E1538,alpha);
+            pose.pushPose();pose.translate(.121F,-.267F,-.013F);
+            pose.mulPose(Axis.ZP.rotationDegrees(7+Mth.sin(time*.18F)*4));
+            box(0,-.097F,0,.03F,.101F,.008F,RED_SOLID,0x9E1538,alpha);
+            box(.002F,-.097F,.008F,.003F,.098F,.002F,RED_SOLID,0xD38163,alpha);
             pose.popPose();
+            pose.popPose();
+        }
+        private void bookJewel(float x,float y,float alpha) {
+            final int facets=18;
+            for(int i=0;i<facets;i++){
+                float a=i*Mth.TWO_PI/facets,b=(i+1)*Mth.TWO_PI/facets;
+                int enamel=i>2&&i<10?0xFFF3EC:0xE0BBB4;
+                jewelVertex(x,y,.61F,a,.049F,enamel,alpha);
+                jewelVertex(x,y,1F,a,.034F,enamel,alpha);
+                jewelVertex(x,y,1F,b,.034F,enamel,alpha);
+                jewelVertex(x,y,.61F,b,.049F,enamel,alpha);
+                jewelVertex(x,y,0,a,.054F,0xFFFFFF,alpha);
+                jewelVertex(x,y,.61F,a,.049F,0xFFFFFF,alpha);
+                jewelVertex(x,y,.61F,b,.049F,0xFFFFFF,alpha);
+                jewelVertex(x,y,0,b,.054F,0xFFFFFF,alpha);
+            }
+        }
+        private void jewelVertex(float x,float y,float r,float angle,float z,int tint,float alpha){
+            float cx=r*Mth.cos(angle),cy=r*Mth.sin(angle);
+            vertex(x+cx*.057F,y+cy*.057F,z,
+                    Mth.lerp(.5F+cx*.473F,IRIS[0],IRIS[2]),Mth.lerp(.5F-cy*.473F,IRIS[1],IRIS[3]),tint,alpha);
         }
         private void box(float x,float y,float z,float w,float h,float d,float[] uv,int color,float alpha) {
             sprite(x,y,z+d,w,h,uv,color,alpha,0);
@@ -868,7 +941,11 @@ public final class TwoIArcanaRenderer {
             sprite(0,0,0,w,h,uv,color,alpha,0); pose.popPose();
             for (int i=0;i<2;i++) {
                 pose.pushPose(); pose.translate(x+i*w,y,z); pose.mulPose(Axis.YP.rotationDegrees(90));
-                sprite(-d,0,0,d,h,uv,color,alpha,0); pose.popPose();
+                if(uv==PAGE_EDGE) {
+                    // The fore-edge paper grain follows page depth down the tall side.
+                    sprite(-(d+h)*.5F,(h-d)*.5F,0,h,d,uv,color,alpha,90);
+                } else sprite(-d,0,0,d,h,uv,color,alpha,0);
+                pose.popPose();
                 pose.pushPose(); pose.translate(x,y+i*h,z); pose.mulPose(Axis.XP.rotationDegrees(90));
                 sprite(0,0,0,w,d,uv,color,alpha,0); pose.popPose();
             }

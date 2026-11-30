@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import com.twoi.combatdoll.TwoICombatDollMod;
 import com.twoi.combatdoll.combat.*;
+import com.twoi.combatdoll.compat.RetiredCompanionData;
 import com.twoi.combatdoll.entity.CangshengAxolotlEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -20,7 +21,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import java.util.*;
 
-/** Real server ticks, actual item transfers, a real optional XiaoXiao passenger and persistent lease checks. */
+/** Real server ticks, actual item transfers, a real optional Magua passenger and persistent lease checks. */
 public final class AxolotlServerChecks {
     private static int ticks,phase,elapsed;
     private static boolean done;
@@ -35,7 +36,8 @@ public final class AxolotlServerChecks {
     private static Mob passive,tame;
     private static long start,day;
     private static Vec3 hopStart;
-    private static boolean sawHop;
+    private static int roamStartTick;
+    private static ItemEntity mountDrop;
     private static double chaseStart,chaseEnd,settleMin=Double.POSITIVE_INFINITY,settleMax;
     private static boolean sawChaseHop;
     private static final List<String> followTrace=new ArrayList<>();
@@ -47,10 +49,24 @@ public final class AxolotlServerChecks {
             if(phase==0){setup(server);phase=1;elapsed=0;return;}
             elapsed++;ServerLevel level=server.overworld();
             if(phase==1){
-                sawHop|=Math.abs(pet.getY()-hopStart.y)>.02||pet.getDeltaMovement().y>.05;
-                if(elapsed<60)return;
-                require(sawHop,"real titan has jumping movement, not a static rendering");
-                targets=monsters(level,5);start=CombatWorldData.get(server).clock();day=level.getDayTime();
+                if(elapsed<=55){
+                    require(pet.position().subtract(hopStart).horizontalDistance()<.1,"idle titan rests beside its observer");
+                    if(elapsed==55){
+                        require(!pet.emerging()&&pet.tickCount>=45,"forced deployment chunk ticks the actual titan through emergence");
+                        roamStartTick=pet.tickCount;
+                        owner.setPos(hopStart.add(90,0,0));
+                    }
+                    return;
+                }
+                require(pet.position().subtract(hopStart).horizontalDistance()<8&&pet.distanceToSqr(owner)>80*80,
+                        "unmounted titan roams around its release point away from its distant owner");
+                if(pet.getDeltaMovement().y<=.05){
+                    require(elapsed<355,"titan should make an occasional local hop, actual ticks="+(pet.tickCount-roamStartTick));
+                    return;
+                }
+                require(pet.tickCount-roamStartTick>=110,"idle titan waits before taking a local hop");
+                owner.setPos(hopStart.add(0,0,8));
+                targets=monsters(level,5);day=level.getDayTime();
                 require(pet.combatState().begin(pet,level,false),"deployed living titan initiates enemy attack");start=pet.combatState().start();phase=2;elapsed=0;return;
             }
             if(phase==2){
@@ -101,15 +117,16 @@ public final class AxolotlServerChecks {
                 owner.getInventory().setItem(11,ItemStack.EMPTY);require(AxolotlLeaseData.get(server).claimPending(owner),"pending reward can be safely claimed");
                 require(!AxolotlLeaseData.get(server).claimPending(owner)&&count(owner)==1,"pending claim runs once");
                 owner.getInventory().clearContent();
-                if(!net.neoforged.fml.ModList.get().isLoaded("xiaoxiao")){finish(server,"standalone; xiaoxiao absent");return;}
-                setupDoll(level);phase=5;elapsed=0;return;
+                if(!net.neoforged.fml.ModList.get().isLoaded("magua")){finish(server,"standalone; magua absent");return;}
+                mountDrop=setupDoll(level);phase=5;elapsed=0;return;
             }
             if(phase==5){
                 if(elapsed<50)return;
-                require(doll.getVehicle() instanceof CangshengAxolotlEntity,"owner drop equips XiaoXiao on a real rideable axolotl");
+                require(mountDrop.isRemoved()&&doll.getVehicle() instanceof CangshengAxolotlEntity,
+                        "ordinary server ticks transfer the owner's drop to Magua and spawn the real mount");
                 pet=(CangshengAxolotlEntity)doll.getVehicle();require(pet.mountMode()&&pet.getPassengers().contains(doll),"passenger relation is authoritative");
-                require(doll instanceof DollCombatAccess&&CombatActors.state(doll).kind()==WeaponKind.AXOLOTL,"optional XiaoXiao bridge uses third kind");
-                require(!TwoIGrimoireCombat.eligible((Mob)doll,owner),"XiaoXiao is protected from all companion executions");
+                require(doll instanceof DollCombatAccess&&CombatActors.state(doll).kind()==WeaponKind.AXOLOTL,"optional Magua bridge uses third kind");
+                require(!TwoIGrimoireCombat.eligible((Mob)doll,owner),"Magua is protected from all companion executions");
                 pet.teleportTo(0,160,-14);pet.setDeltaMovement(Vec3.ZERO);pet.setOnGround(true);owner.setPos(0,160,10);
                 chaseStart=owner.position().subtract(pet.position()).horizontalDistance();
                 require(Math.abs(chaseStart-24)<.001,"natural follow uses the fixed24-block level path");
@@ -118,7 +135,7 @@ public final class AxolotlServerChecks {
             }
             if(phase==6){
                 recordFollow("chase");sawChaseHop|=pet.getY()>160.03||pet.getDeltaMovement().y>.05;
-                require(doll.getVehicle()==pet,"XiaoXiao stays a real passenger while chasing");
+                require(doll.getVehicle()==pet,"Magua stays a real passenger while chasing");
                 if(elapsed<40)return;
                 chaseEnd=owner.position().subtract(pet.position()).horizontalDistance();
                 require(chaseStart-chaseEnd>=16&&chaseEnd<=8,"40 natural ticks close at least16 of24 blocks; remaining="+chaseEnd);
@@ -133,9 +150,22 @@ public final class AxolotlServerChecks {
                 require(distance<=4.7&&settleMax-settleMin<.35&&pet.getDeltaMovement().horizontalDistance()<.03,
                         "near-owner stationary follow settles without direction jitter: distance="+distance+" range="+(settleMax-settleMin));
                 java.nio.file.Files.write(java.nio.file.Path.of("axolotl-mount-follow.csv"),followTrace,java.nio.charset.StandardCharsets.UTF_8,
-                        java.nio.file.StandardOpenOption.CREATE_NEW);
+                        java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
                 LogUtils.getLogger().info("CANGSHENG MOUNT FOLLOW CHECKS PASSED: start={} after40={} progress40={} settledDistance={} last20Spread={} physicalHop={} samples={}",
                         chaseStart,chaseEnd,chaseStart-chaseEnd,distance,settleMax-settleMin,sawChaseHop,followTrace.size()-1);
+                targets=monsters(level,3);
+                require(!CombatActors.state(doll).begin(doll,level,false)&&pet.combatState().begin(pet,level,false),
+                        "the leased mount casts and Magua stays its passenger");
+                phase=8;elapsed=0;return;
+            }
+            if(phase==8){
+                require(doll.getVehicle()==pet,"Magua stays mounted through the cast");
+                if(elapsed<CangshengTimeline.CONTACT){
+                    require(targets.stream().allMatch(Entity::isAlive),"mounted cast preserves its full windup");
+                    return;
+                }
+                if(elapsed<CangshengTimeline.END+5)return;
+                require(targets.stream().noneMatch(Entity::isAlive)&&!pet.isAttacking(),"mounted cast executes and completes");
                 owner.setPos(doll.getX(),doll.getY(),doll.getZ()+2);other.setPos(doll.getX()+1,doll.getY(),doll.getZ()+2);
                 require(owner.distanceToSqr(doll)<36&&other.distanceToSqr(doll)<36,"reclaim cases are inside actual owner-interaction range");
                 fill(owner);require(!(boolean)doll.getClass().getMethod("reclaim",net.minecraft.world.entity.player.Player.class).invoke(doll,owner),"full inventory rejects doll reclaim");
@@ -154,7 +184,7 @@ public final class AxolotlServerChecks {
                 WeaponEquipment.retrieve(event);owner.setShiftKeyDown(false);
                 require(count(owner)==1&&!WeaponEquipment.hasStoredWeapon(carrier),"reclaimed doll retrieves pet once, after doll reclaim");
                 staleCarrierAfterUnload(level);
-                finish(server,"actual XiaoXiao owner-drop pickup/passenger,24block path40tick pursuit and40tick quiet settling,full and unauthorized reclaim/successful carrier recovery,unloaded stale carrier cleanup and genuine re-pickup; same-generation ACTIVE carrier retained");
+                finish(server,"natural Magua owner-drop pickup, actual passenger and completed mount cast,24block path40tick pursuit and40tick quiet settling,full and unauthorized reclaim/successful carrier recovery,unloaded stale carrier cleanup and genuine re-pickup; same-generation ACTIVE carrier retained");
             }
         }catch(Throwable failure){done=true;LogUtils.getLogger().error("CANGSHENG AXOLOTL SERVER CHECKS FAILED phase="+phase+" elapsed="+elapsed,failure);if(players!=null){if(owner!=null)players.remove(owner.getUUID());if(other!=null)players.remove(other.getUUID());}server.halt(false);}
     }
@@ -163,9 +193,13 @@ public final class AxolotlServerChecks {
         owner=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"AxolotlOwner"));other=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"AxolotlOther"));players.put(owner.getUUID(),owner);players.put(other.getUUID(),other);
         owner.setPos(0,160,8);other.setPos(3,160,8);owner.getInventory().clearContent();
         var managerField=ServerLevel.class.getDeclaredField("entityManager");managerField.setAccessible(true);var manager=(net.minecraft.world.level.entity.PersistentEntitySectionManager<?>)managerField.get(level);
-        for(int x=-2;x<=2;x++)for(int z=-2;z<=2;z++){level.setChunkForced(x,z,true);manager.updateChunkStatus(new net.minecraft.world.level.ChunkPos(x,z),net.minecraft.world.level.entity.Visibility.TICKING);}
+        for(int x=-2;x<=2;x++)for(int z=-2;z<=2;z++){
+            level.setChunkForced(x,z,true);level.getChunk(x,z);
+            manager.updateChunkStatus(new net.minecraft.world.level.ChunkPos(x,z),net.minecraft.world.level.entity.Visibility.TICKING);
+        }
         for(int x=-20;x<=20;x++)for(int z=-20;z<=20;z++)level.setBlock(new BlockPos(x,159,z),Blocks.QUARTZ_BLOCK.defaultBlockState(),2);
         level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false,server);level.setDayTime(6000);
+        if(!net.neoforged.fml.ModList.get().isLoaded("xiaoxiao"))legacyCarrierChecks(level);
         require(!TwoICombatDollMod.AXOLOTL_ENTITY.get().canSummon(),"commands cannot summon carrierless pet");
         var fresh=TwoICombatDollMod.AXOLOTL_ENTITY.get().create(level);
         require(Math.abs(fresh.getBbWidth()-12.8F)<.001F&&Math.abs(fresh.getBbHeight()-7F)<.001F,"unsynchronized default titan has correct constructor dimensions on both sides");
@@ -178,24 +212,93 @@ public final class AxolotlServerChecks {
         pet.setHealth(0);pet.kill();require(pet.isAlive()&&!pet.isRemoved(),"direct lethal health writes and kill cannot bypass pet protection");
         var capture=new CompoundTag();capture.putString("id","two_i_combat_doll:cangsheng_axolotl");var nested=new CompoundTag();nested.put("CapturedEntity",capture);
         require(com.twoi.combatdoll.entity.CaptureGuards.containsDoll(nested),"nested jar/amber restore cannot clone protected axolotl");
+        capture.putString("id","magua:magua_doll");
+        require(com.twoi.combatdoll.entity.CaptureGuards.containsDoll(nested),"nested jar/amber restore cannot clone Magua");
         require(CangshengAxolotlEntity.deploy(other,oldCopy.copy(),new Vec3(3,160,1),null)==null,"other player cannot reuse bound identity");
         require(CangshengAxolotlEntity.deploy(owner,oldCopy.copy(),new Vec3(3,160,1),null)==null,"stale creative copy rejected while active");
         passive=EntityType.COW.create(level);passive.setNoAi(true);passive.setPos(3,160,2);level.addFreshEntity(passive);
         var wolf=EntityType.WOLF.create(level);wolf.setTame(true,false);wolf.setOwnerUUID(owner.getUUID());wolf.setNoAi(true);wolf.setPos(4,160,2);level.addFreshEntity(wolf);tame=wolf;hopStart=pet.position();
     }
-    private static void setupDoll(ServerLevel level)throws Exception{
-        var type=BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.fromNamespaceAndPath("xiaoxiao","xiaoxiao_doll"));
-        if(type==null||type==EntityType.PIG){type=BuiltInRegistries.ENTITY_TYPE.entrySet().stream().filter(e->e.getKey().location().getNamespace().equals("xiaoxiao")).map(Map.Entry::getValue).findFirst().orElseThrow();}
-        doll=(LivingEntity)type.create(level);require(doll instanceof DollCombatAccess,"XiaoXiao mixin applies without hard dependency");
-        ItemStack dollItem=BuiltInRegistries.ITEM.entrySet().stream().filter(e->e.getKey().location().getNamespace().equals("xiaoxiao")&&e.getKey().location().getPath().contains("doll")).map(e->new ItemStack(e.getValue())).findFirst().orElseThrow();
+    private static void legacyCarrierChecks(ServerLevel level){
+        var oldDoll=ResourceLocation.parse("xiaoxiao:xiaoxiao_doll");
+        var oldDisplay=ResourceLocation.parse("xiaoxiao:xiaoxiao_display");
+        require(BuiltInRegistries.ITEM.get(oldDoll)==RetiredCompanionData.RECORD.get()
+                &&BuiltInRegistries.ENTITY_TYPE.get(oldDoll)==RetiredCompanionData.ENTITY.get()
+                &&BuiltInRegistries.BLOCK.get(oldDisplay)==RetiredCompanionData.DISPLAY.get()
+                &&BuiltInRegistries.BLOCK_ENTITY_TYPE.get(oldDisplay)==RetiredCompanionData.DISPLAY_ENTITY.get(),
+                "legacy forms resolve only to inert archive registries");
+        var ledger=AxolotlLeaseData.get(level.getServer());
+        var oldMount=CangshengAxolotlEntity.deploy(owner,new ItemStack(TwoICombatDollMod.AXOLOTL.get()),
+                new Vec3(4,160,0),null);
+        require(oldMount!=null,"create authoritative legacy mount lease");
+        var stale=oldMount.sourceWeapon().copy();
+        var archived=oldMount.saveWithoutId(new CompoundTag());
+        archived.putString("id",oldDoll.toString());
+        archived.putUUID("Owner",owner.getUUID());
+        UUID passengerId=UUID.randomUUID();
+        archived.putUUID("UUID",passengerId);
+        var combat=new CompoundTag();
+        combat.put("weapon",stale.save(level.registryAccess()));
+        archived.put("two_i_combat_doll",combat);
+        var rider=EntityType.create(archived.copy(),level).orElseThrow();
+        require(rider instanceof RetiredCompanionData.ArchivedEntity,"legacy rider decodes from old ID into marker");
+        require(level.addFreshEntity(rider)&&ledger.pending(owner.getUUID())==0,"legacy carrier cannot duplicate an active lease");
+        var mountSave=new CompoundTag();
+        oldMount.addAdditionalSaveData(mountSave);
+        mountSave.putBoolean("Mount",true);
+        mountSave.putUUID("Rider",passengerId);
+        oldMount.readAdditionalSaveData(mountSave);
+        fill(owner);
+        oldMount.tick();
+        require(oldMount.isRemoved()&&!rider.isRemoved()&&ledger.pending(owner.getUUID())==1,
+                "legacy mount queues one return and leaves its retired marker intact");
+        require(!ledger.claimPending(owner),"full inventory preserves old mount return");
+        owner.getInventory().setItem(10,ItemStack.EMPTY);
+        require(ledger.claimPending(owner)&&count(owner)==1
+                        &&WeaponData.identity(stale).equals(WeaponData.identity(find(owner))),
+                "old mount returns its own weapon identity");
+        require(!ledger.recoverRetiredCarrier(stale,owner.getUUID())&&!ledger.claimPending(owner),
+                "stale old carrier cannot be used for a second return");
+        owner.getInventory().clearContent();
+
+        var stored=legacyAvailableWeapon(ledger);
+        combat.put("weapon",stored.save(level.registryAccess()));
+        archived.putUUID("UUID",UUID.randomUUID());
+        var detached=EntityType.create(archived.copy(),level).orElseThrow();
+        require(level.addFreshEntity(detached)&&ledger.pending(owner.getUUID())==1,
+                "detached retired carrier queues its available weapon generation");
+        require(ledger.claimPending(owner)&&WeaponData.identity(stored).equals(WeaponData.identity(find(owner)))
+                        &&!ledger.recoverRetiredCarrier(stored,owner.getUUID()),
+                "detached carrier returns the same identity once");
+        owner.getInventory().clearContent();
+        rider.discard();detached.discard();
+        LogUtils.getLogger().info("CANGSHENG LEGACY CARRIER CHECKS PASSED: inert aliases, active mount and stored weapon return once, original lease identity preserved");
+    }
+    private static ItemStack legacyAvailableWeapon(AxolotlLeaseData ledger){
+        var stack=new ItemStack(TwoICombatDollMod.AXOLOTL.get());
+        var petId=UUID.randomUUID();
+        require(ledger.acquire(stack,owner.getUUID(),petId),"reserve a legacy weapon generation");
+        var stored=ledger.release(stack,petId,false);
+        require(!stored.isEmpty(),"legacy weapon was packed inside a reclaimed doll");
+        return stored;
+    }
+    private static ItemEntity setupDoll(ServerLevel level)throws Exception{
+        var id=ResourceLocation.fromNamespaceAndPath("magua","magua_doll");
+        var type=BuiltInRegistries.ENTITY_TYPE.get(id);
+        doll=(LivingEntity)type.create(level);require(doll instanceof DollCombatAccess,"Magua mixin applies without hard dependency");
+        var dollItem=new ItemStack(BuiltInRegistries.ITEM.get(id));
+        require(!dollItem.isEmpty()&&!dollItem.is(RetiredCompanionData.RECORD.get()),"Magua uses its own playable item");
         doll.getClass().getMethod("initialize",UUID.class,ItemStack.class).invoke(doll,owner.getUUID(),dollItem);doll.setPos(1,160,2);level.addFreshEntity(doll);
         var wrong=new ItemEntity(level,1,160,2,new ItemStack(TwoICombatDollMod.AXOLOTL.get()));wrong.setThrower(other);level.addFreshEntity(wrong);WeaponEquipment.collect(doll);
-        require(!CombatActors.state(doll).armed(),"XiaoXiao rejects another player's thrown pet");wrong.discard();
-        var drop=new ItemEntity(level,1,160,2,new ItemStack(TwoICombatDollMod.AXOLOTL.get()));drop.setThrower(owner);level.addFreshEntity(drop);WeaponEquipment.collect(doll);
-        require(drop.isRemoved()&&CombatActors.state(doll).armed(),"only owner's thrown pet is transferred, never copied");
+        require(!CombatActors.state(doll).armed(),"Magua rejects another player's thrown pet");wrong.discard();
+        var drop=new ItemEntity(level,1,160,2,new ItemStack(TwoICombatDollMod.AXOLOTL.get()));
+        drop.setThrower(owner);drop.setPickUpDelay(60);
+        require(level.addFreshEntity(drop),"owner's axolotl drop enters the ticking level");
+        return drop;
     }
     private static void staleCarrierAfterUnload(ServerLevel level)throws Exception{
         owner.getInventory().clearContent();owner.setPos(0,160,4);setupDoll(level);
+        WeaponEquipment.collect(doll);
         require(doll.getVehicle() instanceof CangshengAxolotlEntity,"stale-carrier fixture starts with the real mount");
         var mount=(CangshengAxolotlEntity)doll.getVehicle();var ledger=AxolotlLeaseData.get(level.getServer());
         var oldCarrier=CombatActors.state(doll).weapon().copy();UUID oldIdentity=WeaponData.identity(oldCarrier);

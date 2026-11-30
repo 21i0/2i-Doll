@@ -1,6 +1,8 @@
 package com.twoi.combatdoll.companion.content.entity;
 
 import com.twoi.combatdoll.companion.config.StretcherConfig;
+
+import com.twoi.combatdoll.companion.config.StretcherConfig;
 import com.twoi.combatdoll.companion.init.ModItems;
 import com.twoi.combatdoll.companion.init.StretcherComponents;
 import com.twoi.combatdoll.companion.network.Network;
@@ -97,7 +99,6 @@ public class TwoIDollEntity extends PathfinderMob {
     private static final int PANIC_COOLDOWN = 6_000;
     /** Center spacing while two owned dolls share one umbrella; their plush bodies visibly touch. */
     public static final double SHARED_UMBRELLA_DISTANCE = 0.34D;
-    private static final int GIFT_COOLDOWN_TICKS = 1_200;
     private static final int TALK_COOLDOWN_TICKS = 200;
     private static final Set<String> SPECIAL_GIFTS = Set.of(
             "avaritia:infinity_ingot",
@@ -123,7 +124,6 @@ public class TwoIDollEntity extends PathfinderMob {
             "mekanism:ultimate_induction_cell",
             "mekanism:ultimate_induction_provider",
             "pneumaticcraft:micromissiles",
-            "minecraft:dragon_egg",
             "minecraft:heart_of_the_sea",
             "minecraft:echo_shard",
             "minecraft:nether_star",
@@ -884,6 +884,10 @@ public class TwoIDollEntity extends PathfinderMob {
             return;
         }
         if (isCockroachGift(stack)) {
+            if (giftScore == MIN_BOND) {
+                declineGift(player, "msg.two_i_combat_doll.two_i.gift_no_bond");
+                return;
+            }
             stack.shrink(1);
             giftScore = MIN_BOND;
             giftCooldown = 0;
@@ -899,50 +903,46 @@ public class TwoIDollEntity extends PathfinderMob {
             Network.updateTwoIDialogue(player, getId(), canInvite(), giftScore);
             return;
         }
-        boolean specialGift = isSpecialGift(stack);
-        int bondChange = giftBondChange(stack);
+        ResourceLocation giftKey = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        String giftId = giftKey.toString();
+        boolean specialGift = SPECIAL_GIFTS.contains(giftId);
+        int bondChange = specialGift ? StretcherConfig.preciousGiftBondPoints() : ordinaryGiftBondChange(giftKey);
+        int nextBond = clampBond(giftScore + bondChange);
+        if (nextBond == giftScore) {
+            declineGift(player, bondChange > 0 ? "msg.two_i_combat_doll.two_i.gift_full"
+                    : "msg.two_i_combat_doll.two_i.gift_no_bond");
+            return;
+        }
         refreshInteractionDay();
         // Precious gifts have no cooldown or daily limit; the budget is for ordinary gifts only.
         if (!specialGift && bondChange > 0 && interaction.gifts() >= 1) {
-            acceptGiftWithoutBond(player, stack, "msg.two_i_combat_doll.two_i.gift_daily_limit");
+            declineGift(player, "msg.two_i_combat_doll.two_i.gift_daily_limit");
             return;
         }
         if (!specialGift && giftCooldown > 0) {
-            acceptGiftWithoutBond(player, stack, "msg.two_i_combat_doll.two_i.gift_cooldown");
+            declineGift(player, "msg.two_i_combat_doll.two_i.gift_cooldown");
             return;
         }
-        String giftId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
         int repetitions = giftId.equals(interaction.lastGift()) ? Math.min(4, interaction.repeatedGift() + 1) : 1;
-        boolean repeated = !specialGift && bondChange > 0 && repetitions >= 3;
-        if (repeated) {
-            acceptGiftWithoutBond(player, stack, "msg.two_i_combat_doll.two_i.gift_repeated");
-            return;
-        }
-        if (giftScore >= MAX_BOND && bondChange > 0) {
-            setBubbleText("msg.two_i_combat_doll.two_i.gift_full");
-            player.displayClientMessage(Component.translatable("msg.two_i_combat_doll.two_i.gift_full"), true);
+        if (!specialGift && bondChange > 0 && repetitions >= 3) {
+            declineGift(player, "msg.two_i_combat_doll.two_i.gift_repeated");
             return;
         }
         stack.shrink(1);
         interaction = new TwoIDollMemory.Interaction(interaction.day(), interaction.pats(),
                 interaction.talks(), interaction.stories(), interaction.companionship(), interaction.companionTicks(),
                 interaction.lastChat(), giftId, repetitions, !specialGift && bondChange > 0 ? 1 : interaction.gifts());
-        changeBond(bondChange);
-        if (!specialGift) giftCooldown = GIFT_COOLDOWN_TICKS;
+        int applied = Math.abs(nextBond - giftScore);
+        giftScore = nextBond;
+        if (!specialGift) giftCooldown = StretcherConfig.ordinaryGiftCooldownTicks();
         playPoseAction(ACTION_RECEIVE_GIFT);
-        setBubbleText("msg.two_i_combat_doll.two_i.gift." + (bondChange > 0 ? "liked" : "disliked"),
-                Math.abs(bondChange), giftScore, MAX_BOND);
-        player.displayClientMessage(bondChange == 0
-                ? Component.translatable("msg.two_i_combat_doll.two_i.gift.neutral", giftScore, MAX_BOND)
-                : Component.translatable("msg.two_i_combat_doll.two_i.gift." + (bondChange > 0 ? "liked" : "disliked"),
-                        Math.abs(bondChange), giftScore, MAX_BOND), true);
-        if (repeated) player.displayClientMessage(Component.translatable("msg.two_i_combat_doll.two_i.gift_repeated"), false);
+        String feedback = "msg.two_i_combat_doll.two_i.gift." + (bondChange > 0 ? "liked" : "disliked");
+        setBubbleText(feedback, applied, giftScore, MAX_BOND);
+        player.displayClientMessage(Component.translatable(feedback, applied, giftScore, MAX_BOND), true);
         Network.updateTwoIDialogue(player, getId(), canInvite(), giftScore);
     }
 
-    private void acceptGiftWithoutBond(ServerPlayer player, ItemStack stack, String bubbleKey) {
-        stack.shrink(1);
-        playPoseAction(ACTION_RECEIVE_GIFT);
+    private void declineGift(ServerPlayer player, String bubbleKey) {
         setBubbleText(bubbleKey);
         player.displayClientMessage(Component.translatable(bubbleKey), true);
         Network.updateTwoIDialogue(player, getId(), canInvite(), giftScore);
@@ -978,26 +978,12 @@ public class TwoIDollEntity extends PathfinderMob {
         Network.updateTwoIDialogue(player, getId(), canInvite(), giftScore);
     }
 
-    private static boolean isSpecialGift(ItemStack stack) {
-        ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        return key != null && SPECIAL_GIFTS.contains(key.toString());
-    }
-
-    private static int giftBondChange(ItemStack stack) {
-        if (isSpecialGift(stack)) return 5;
-        ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        if (key == null) return 0;
+    private static int ordinaryGiftBondChange(ResourceLocation key) {
         String path = key.getPath().toLowerCase(Locale.ROOT);
         if (path.contains("ginger")) return -6;
         if (path.contains("roach") || path.contains("cockroach")) return -5;
         if (isBugGift(path)) return -2;
-        if (path.contains("flower") || path.contains("cookie") || path.contains("cake")
-                || path.contains("honey") || path.contains("berry") || path.contains("berries") || path.contains("sweet")
-                || path.contains("chocolate") || path.contains("candy")) return 1;
-        if (Set.of("minecraft:diamond", "minecraft:emerald", "minecraft:gold_ingot",
-                "minecraft:netherite_ingot", "minecraft:golden_apple", "minecraft:enchanted_golden_apple")
-                .contains(key.toString())) return 1;
-        return 1;
+        return StretcherConfig.ordinaryGiftBondPoints();
     }
 
     private static boolean isCockroachGift(ItemStack stack) {

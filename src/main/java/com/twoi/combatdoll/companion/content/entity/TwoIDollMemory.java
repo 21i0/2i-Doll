@@ -44,7 +44,7 @@ public record TwoIDollMemory(Cooldowns cooldowns, Interaction interaction, long 
                 Codec.intRange(0, 2).fieldOf("talks").forGetter(Interaction::talks),
                 Codec.intRange(0, 3).fieldOf("stories").forGetter(Interaction::stories),
                 Codec.intRange(0, 2).fieldOf("companionship").forGetter(Interaction::companionship),
-                Codec.intRange(0, 12000).fieldOf("companion_ticks").forGetter(Interaction::companionTicks),
+                Codec.intRange(0, TwoICompanionshipData.MAX_PROGRESS_TICKS).fieldOf("companion_ticks").forGetter(Interaction::companionTicks),
                 Codec.intRange(-1, 41).fieldOf("last_chat").forGetter(Interaction::lastChat),
                 Codec.STRING.fieldOf("last_gift").forGetter(Interaction::lastGift),
                 Codec.intRange(0, 4).fieldOf("repeated_gift").forGetter(Interaction::repeatedGift),
@@ -54,7 +54,7 @@ public record TwoIDollMemory(Cooldowns cooldowns, Interaction interaction, long 
 
         public Interaction forDay(long gameTime) {
             long today = Math.max(0, gameTime / 24000L);
-            return today == day ? this : new Interaction(today, 0, 0, 0, 0, 0, lastChat, "", 0);
+            return today == day ? this : new Interaction(today, 0, 0, 0, 0, companionTicks, lastChat, "", 0);
         }
 
     }
