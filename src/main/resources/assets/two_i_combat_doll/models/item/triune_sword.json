@@ -1,0 +1,6 @@
+{
+  "parent": "builtin/entity",
+  "textures": {
+    "particle": "two_i_combat_doll:item/triune_sword_material"
+  }
+}

@@ -420,5 +420,12 @@
   "two_i_combat_doll.configuration.two_i": "2i Doll",
   "two_i_combat_doll.configuration.two_i.starfield_invitation": "Starfield courtyard invitations",
   "msg.two_i_combat_doll.two_i.starfield_disabled": "Starfield courtyard invitations are disabled by the server.",
-  "key.categories.two_i_combat_doll": "2i Doll"
+  "key.categories.two_i_combat_doll": "2i Doll",
+  "item.two_i_combat_doll.triune_sword": "Triune Sword",
+  "item.two_i_combat_doll.sword.tooltip": "Right-click: Swordfall (10-minute cooldown). Sneak-right-click to equip in the feet slot. Double-tap jump to fly; jump/sneak to ascend/descend. Release movement to stop immediately. Toss to your Piston doll to let it fly standing on the blade.",
+  "message.two_i_combat_doll.sword_flight_on": "Sword flight enabled · Jump up / Sneak down · Double-tap jump to stop",
+  "message.two_i_combat_doll.sword_flight_off": "Sword flight disabled",
+  "message.two_i_combat_doll.sword_feet_occupied": "Free your feet equipment slot first.",
+  "item.two_i_combat_doll.triune_sword.tooltip": "Right-click for Swordfall (10-minute cooldown). Toss to your Piston doll to let it fly standing on the blade.",
+  "item.two_i_combat_doll.triune_sword.flight": "Sneak-right-click to equip in the feet slot. Double-tap jump to toggle flight; jump/sneak to ascend/descend. Release movement to stop immediately."
 }

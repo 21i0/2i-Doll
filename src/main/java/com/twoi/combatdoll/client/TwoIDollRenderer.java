@@ -20,7 +20,7 @@ import net.neoforged.api.distmarker.OnlyIn;
 /** One plush-doll rig, standing as a companion or sitting as an animated item. */
 @OnlyIn(Dist.CLIENT)
 public final class TwoIDollRenderer extends MobRenderer<CombatDollEntity, TwoIDollRenderer.Model> {
-    /** Standard 64x64 Steve skin UVs are deliberately identical in every form. */
+    /** Official 64x64 Alex arm geometry and UVs are shared by every doll form. */
     public static final ResourceLocation TEXTURE =
             ResourceLocation.fromNamespaceAndPath("two_i_combat_doll", "textures/entity/two_i.png");
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(
@@ -59,16 +59,15 @@ public final class TwoIDollRenderer extends MobRenderer<CombatDollEntity, TwoIDo
     }
 
     /**
-     * Keep Steve's UV-sized cubes, not Steve's proportions or locomotion. Short
-     * plush limbs are scaled at the bones so future standard skins still fit;
-     * sitting and standing share these exact bones and skin-layer transforms.
+     * Use the official three-pixel Alex arms with the existing plush proportions.
+     * Sitting and standing share these exact bones and skin-layer transforms;
+     * wide input skins are repacked face by face when resources reload.
      */
     public static final class Model extends PlayerModel<CombatDollEntity> {
         // Poppet reference: approximately 9.5 px head / 9 px torso / 7 px width.
-        // Keep original Steve UVs, with one set of longer plush limbs in every form.
-        // Alex's 3:4 arm width/depth ratio is applied at the bone, preserving the
-        // existing normalized skin and palm UVs instead of cropping a texture face.
-        private static final float ARM_WIDTH = 0.75F * 3.0F / 4.0F;
+        // The mesh supplies the real 3:4 arm ratio; both horizontal axes retain
+        // the same plush scale so skin pixels have matching width and depth.
+        private static final float ARM_WIDTH = 0.75F;
         private static final float HEAD_SIZE = 1.18F;
         private static final float BODY_HEIGHT = 0.75F;
         private static final float LEG_HEIGHT = 0.50F;
@@ -78,7 +77,7 @@ public final class TwoIDollRenderer extends MobRenderer<CombatDollEntity, TwoIDo
         private final ModelPart[] resetParts;
 
         public static LayerDefinition createLayer() {
-            var mesh = PlayerModel.createMesh(CubeDeformation.NONE, false);
+            var mesh = PlayerModel.createMesh(CubeDeformation.NONE, true);
             var umbrella = mesh.getRoot().addOrReplaceChild("umbrella",
                     CubeListBuilder.create().texOffs(0, 0)
                             .addBox(-0.18F, -19.55F, -0.18F, 0.36F, 21.1F, 0.36F)
@@ -107,10 +106,10 @@ public final class TwoIDollRenderer extends MobRenderer<CombatDollEntity, TwoIDo
                 "two_i_combat_doll", "textures/entity/two_i_accessories.png");
 
         public Model(ModelPart root) {
-            super(root, false);
+            super(root, true);
             umbrella = root.getChild("umbrella");
             noseDrop = root.getChild("nose_drop");
-            // Dedicated doll pivots; only UV geometry is shared with Steve.
+            // Dedicated doll pivots; the mesh and sleeves use official Alex UVs.
             initialPivot(head, 0, NECK_Y, 0);
             initialPivot(body, 0, NECK_Y, 0);
             initialPivot(leftArm, 4.15F, NECK_Y + 1.4F, 0);
@@ -318,7 +317,7 @@ public final class TwoIDollRenderer extends MobRenderer<CombatDollEntity, TwoIDo
                 head.yRot = Mth.clamp(head.yRot, -0.40F, 0.40F);
                 head.zRot = Mth.clamp(head.zRot, -0.07F, 0.07F);
                 head.xRot = Mth.clamp(head.xRot, -0.30F, 0.40F);
-                float handX = -rightArm.xScale;
+                float handX = -0.5F * rightArm.xScale;
                 float handY = 10 * rightArm.yScale;
                 // Match the precise quaternion rotation used by ModelPart; lookup-table trigonometry drifts.
                 float reachY = handY * (float)Math.cos(rightArm.xRot);

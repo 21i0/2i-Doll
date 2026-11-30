@@ -6,5 +6,11 @@
   "tooltip.piston.controls": "Place on blocks. Click display to spin; sneak-click to retrieve. Fits helmet slot. Sneak-use in air to deploy. Click companion to pat; sneak-click to reclaim.",
   "message.piston.full": "Make room in your inventory first.",
   "message.piston.owner": "This doll belongs to another player.",
-  "subtitles.piston.piston_pat": "Doll chirps softly"
+  "subtitles.piston.piston_pat": "Doll chirps softly",
+  "tooltip.piston.legacy_recovery": "Legacy contents: right-click the held doll to reclaim one slot. A full inventory keeps them safe.",
+  "message.piston.legacy_full": "Inventory full. Legacy contents remain inside the doll.",
+  "message.piston.legacy_recovered": "Reclaimed legacy contents: %s x %s",
+  "message.piston.legacy_unresolved": "Unrecognized legacy item data remains safely stored.",
+  "block.piston.work_area": "Retired Work Area",
+  "item.piston.work_area": "Retired Work Area"
 }

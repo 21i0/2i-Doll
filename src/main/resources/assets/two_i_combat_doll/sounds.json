@@ -75,7 +75,9 @@
     "subtitle": "subtitles.two_i_combat_doll.cangsheng_roar",
     "sounds": [
       {
-        "name": "two_i_combat_doll:cangsheng_roar",
+        "name": "minecraft:mob/warden/roar_2",
+        "volume": 0.45,
+        "pitch": 1.15,
         "attenuation_distance": 64
       }
     ]

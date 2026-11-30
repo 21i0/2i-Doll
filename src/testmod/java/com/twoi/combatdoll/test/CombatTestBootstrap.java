@@ -13,6 +13,7 @@ public final class CombatTestBootstrap {
     private static int ticks;
     private static boolean done;
     @SubscribeEvent public static void server(ServerTickEvent.Post event) {
+        if(Boolean.getBoolean("two_i_combat_doll.piston_sword_test"))return;
         if(Boolean.getBoolean("two_i_combat_doll.doll_uv_catalog_test")){
             if(event.getServer().isDedicatedServer())DollUvCatalogServerChecks.tick(event.getServer());
             return;

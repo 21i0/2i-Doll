@@ -23,6 +23,11 @@ public final class ArcanaWeaponRenderer extends BlockEntityWithoutLevelRenderer 
     }
     @Override public void renderByItem(ItemStack stack,ItemDisplayContext context,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
         var kind=((ArcanaWeaponItem)stack.getItem()).kind();float time=TwoIDollItemRenderer.animationTime();
+        if(kind==WeaponKind.SWORD){
+            pose.pushPose();PistonSwordModel.itemPose(pose,context);
+            PistonSwordModel.render(pose,buffers.getBuffer(PistonSwordModel.TYPE),light,overlay,1,1);
+            pose.popPose();return;
+        }
         if(kind==WeaponKind.STAFF){
             pose.pushPose();AstralStaffItemPose.apply(pose,context);
             AstralEdictModel.render(pose,buffers.getBuffer(AstralEdictModel.TYPE),time,1,1);

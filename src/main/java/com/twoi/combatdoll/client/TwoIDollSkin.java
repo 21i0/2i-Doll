@@ -70,16 +70,17 @@ public final class TwoIDollSkin {
         });
     }
 
-    /** Original PNG is untouched. Standard and integer-scale HD Steve/Alex skins are accepted. */
+    /** Keep original PNGs intact; repack wide skins to official Alex UVs on reload. */
     public static NativeImage normalizedCopy(NativeImage source) {
         NativeImage copy = new NativeImage(source.getWidth(), source.getHeight(), false);
         copy.copyFrom(source);
-        if (usesSlimArms(source)) {
+        if (source.getWidth() >= 64 && source.getWidth() % 64 == 0
+                && source.getHeight() == source.getWidth() && !usesSlimArms(source)) {
             int scale = source.getWidth() / 64;
-            remapArm(source, copy, 40, 16, scale, true);
-            remapArm(source, copy, 32, 48, scale, true);
-            remapArm(source, copy, 40, 32, scale, false);
-            remapArm(source, copy, 48, 48, scale, false);
+            remapArm(source, copy, 40, 16, scale);
+            remapArm(source, copy, 32, 48, scale);
+            remapArm(source, copy, 40, 32, scale);
+            remapArm(source, copy, 48, 48, scale);
         }
         return copy;
     }
@@ -127,21 +128,24 @@ public final class TwoIDollSkin {
         return true;
     }
 
-    private static void remapArm(NativeImage source, NativeImage target, int x, int y, int scale, boolean base) {
-        // Unfolded vanilla cube faces: top, palm, side, front, side, back.
-        face(source, target, x + 4, y, 3, 4, x + 4, y, 4, 4, scale, base);
-        face(source, target, x + 7, y, 3, 4, x + 8, y, 4, 4, scale, base);
-        face(source, target, x, y + 4, 4, 12, x, y + 4, 4, 12, scale, base);
-        face(source, target, x + 4, y + 4, 3, 12, x + 4, y + 4, 4, 12, scale, base);
-        face(source, target, x + 7, y + 4, 4, 12, x + 8, y + 4, 4, 12, scale, base);
-        face(source, target, x + 11, y + 4, 3, 12, x + 12, y + 4, 4, 12, scale, base);
+    private static void remapArm(NativeImage source, NativeImage target, int x, int y, int scale) {
+        // Clear the old face positions, then repack all six faces independently.
+        // Side depth stays four pixels; top, palm, front and back become three.
+        for (int py = y * scale; py < (y + 16) * scale; py++)
+            for (int px = x * scale; px < (x + 16) * scale; px++) target.setPixelRGBA(px, py, 0);
+        face(source, target, x + 4, y, 4, 4, x + 4, y, 3, 4, scale);
+        face(source, target, x + 8, y, 4, 4, x + 7, y, 3, 4, scale);
+        face(source, target, x, y + 4, 4, 12, x, y + 4, 4, 12, scale);
+        face(source, target, x + 4, y + 4, 4, 12, x + 4, y + 4, 3, 12, scale);
+        face(source, target, x + 8, y + 4, 4, 12, x + 7, y + 4, 4, 12, scale);
+        face(source, target, x + 12, y + 4, 4, 12, x + 11, y + 4, 3, 12, scale);
     }
 
     private static void face(NativeImage source, NativeImage target, int sx, int sy, int sw, int sh,
-                             int dx, int dy, int dw, int dh, int scale, boolean opaqueBase) {
+                             int dx, int dy, int dw, int dh, int scale) {
         for (int y = 0; y < dh * scale; y++) for (int x = 0; x < dw * scale; x++) {
-            int color = source.getPixelRGBA(sx * scale + x * sw / dw, sy * scale + y * sh / dh);
-            target.setPixelRGBA(dx * scale + x, dy * scale + y, opaqueBase ? color | 0xFF000000 : color);
+            int color = source.getPixelRGBA(sx * scale + (2 * x + 1) * sw / (2 * dw), sy * scale + y * sh / dh);
+            target.setPixelRGBA(dx * scale + x, dy * scale + y, color);
         }
     }
 }

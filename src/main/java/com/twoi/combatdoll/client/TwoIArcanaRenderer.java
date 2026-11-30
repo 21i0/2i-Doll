@@ -45,6 +45,7 @@ public final class TwoIArcanaRenderer {
     // Supporting books are ordinary companion geometry, independent of the
     // four expensive simultaneous spell scenes allowed by CASTERS.
     private static final List<LivingEntity> BOOK_RIDERS = new ArrayList<>();
+    private static final List<LivingEntity> SWORD_RIDERS = new ArrayList<>();
     private static final int MINT = 0xA0FFDB, WHITE = 0xE4FFF8, CYAN = 0x82CFFF, LILAC = 0xC6A0FF;
     private static final float[] EYE = {0, 0, 1, .5F}, SEAL = {0, .5F, .5F, 1};
     private static final float[] SPARK = {.5F, .5F, .625F, .625F};
@@ -101,6 +102,7 @@ public final class TwoIArcanaRenderer {
     private static float age(LivingEntity doll, float partial) { return DollCombatAccess.state(doll).age(doll, partial); }
     private static float takeover(LivingEntity doll,float age){
         var kind=DollCombatAccess.state(doll).kind();
+        if(kind==com.twoi.combatdoll.combat.WeaponKind.SWORD)return PistonSwordScene.takeover(age);
         if(kind==com.twoi.combatdoll.combat.WeaponKind.AXOLOTL)return TwoIArcanaTimeline.presence(age)*TwoIArcanaTimeline.smooth(4,32,age);
         return kind==com.twoi.combatdoll.combat.WeaponKind.STAFF?TwoIArcanaTimeline.staffTakeover(age):TwoIArcanaTimeline.takeover(age);
     }
@@ -113,14 +115,17 @@ public final class TwoIArcanaRenderer {
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         if (lastLevel != mc.level) {
-            CASTERS.clear(); BOOK_RIDERS.clear(); ROSE_BEDS.clear(); lastLevel = mc.level;
+            CASTERS.clear(); BOOK_RIDERS.clear(); SWORD_RIDERS.clear(); ROSE_BEDS.clear(); lastLevel = mc.level;
             TwoIArcanaPost.close();
         }
         if (mc.level == null || mc.player == null) return;
         if (ClientCombatClock.now() % 5 != 0) return;
         CASTERS.clear();
         BOOK_RIDERS.clear();
+        SWORD_RIDERS.clear();
         for (var entity : mc.level.entitiesForRendering()) {
+            if(entity instanceof LivingEntity swordRider && PistonSwordFlightRenderer.riding(swordRider)
+                    && swordRider.distanceToSqr(mc.player)<80*80)SWORD_RIDERS.add(swordRider);
             if (entity instanceof LivingEntity rider && LonghuanBookFlightGoal.riding(rider)
                     && rider.distanceToSqr(mc.player) < 80 * 80)
                 BOOK_RIDERS.add(rider);
@@ -129,6 +134,7 @@ public final class TwoIArcanaRenderer {
                     && age(doll,0) < TwoIArcanaTimeline.DURATION && doll.distanceToSqr(mc.player) < 80 * 80)
                 CASTERS.add(doll);
         }
+        if(PistonSwordFlightRenderer.riding(mc.player)&&!SWORD_RIDERS.contains(mc.player))SWORD_RIDERS.add(mc.player);
         CASTERS.sort(Comparator.comparingDouble((LivingEntity doll) -> age(doll,0)>=0?0:1)
                 .thenComparingDouble(doll -> doll.distanceToSqr(mc.player)));
         if (CASTERS.size() > 4) CASTERS.subList(4, CASTERS.size()).clear();
@@ -142,7 +148,7 @@ public final class TwoIArcanaRenderer {
         if (mc.level == null || mc.player == null) return;
         boolean garden = TwoIVisualConfig.GARDEN.get() && (mc.level.dimension().equals(TwoIStarfieldDimensions.KEY)
                 || LegacyStarfieldVisuals.isGarden(mc.level));
-        if (!garden && CASTERS.isEmpty() && BOOK_RIDERS.isEmpty() && !ClientTimeStop.active()) {
+        if (!garden && CASTERS.isEmpty() && BOOK_RIDERS.isEmpty() && SWORD_RIDERS.isEmpty() && !ClientTimeStop.active()) {
             lastVertices=lastTentacles=lastTentacleVertices=0;lastBookSlam=-1;resetPortals();return;
         }
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(true);
@@ -168,6 +174,9 @@ public final class TwoIArcanaRenderer {
                     Vec3 hole=BlackHoleMotion.sample(doll,state,partial);
                     mainEye=hole.subtract(camera);mainAnchor=state.stageAnchor(doll).subtract(camera);
                     mainGround=state.sceneOrigin(doll).subtract(camera);chargeExtra=state.chargeExtra(doll,partial);
+                }else if(state.kind()==com.twoi.combatdoll.combat.WeaponKind.SWORD){
+                    mainEye=state.stageAnchor(doll).subtract(camera);mainAnchor=mainEye;
+                    mainGround=state.sceneOrigin(doll).subtract(camera);chargeExtra=0;
                 }else{
                     mainEye=doll.getPosition(partial).add(direction(doll).scale(14)).add(0,18,0).subtract(camera);
                     mainAnchor=mainEye;mainGround=doll.getPosition(partial).subtract(camera);chargeExtra=0;
@@ -178,7 +187,8 @@ public final class TwoIArcanaRenderer {
             var selectedKind=DollCombatAccess.state(doll).kind();
             float strike=selectedKind==com.twoi.combatdoll.combat.WeaponKind.BOOK
                     ?TwoIArcanaTimeline.bookSlamStrength(age):selectedKind==com.twoi.combatdoll.combat.WeaponKind.AXOLOTL
-                    ?AxolotlDreamScene.impact(age):TwoIArcanaTimeline.impact(age);
+                    ?AxolotlDreamScene.impact(age):selectedKind==com.twoi.combatdoll.combat.WeaponKind.SWORD
+                    ?PistonSwordScene.impact(age):TwoIArcanaTimeline.impact(age);
             impact = Math.max(impact,strike*proximity);
         }
         domain = Math.max(domain, Math.max(0, selectedWeight));
@@ -205,6 +215,7 @@ public final class TwoIArcanaRenderer {
                 for(LivingEntity doll:CASTERS){
                     if(doll.isRemoved()||doll.level()!=mc.level)continue;
                     if(DollCombatAccess.state(doll).kind()==com.twoi.combatdoll.combat.WeaponKind.AXOLOTL)continue;
+                    if(DollCombatAccess.state(doll).kind()==com.twoi.combatdoll.combat.WeaponKind.SWORD)continue;
                     boolean book=DollCombatAccess.state(doll).kind()==com.twoi.combatdoll.combat.WeaponKind.BOOK;
                     if(book!=scarlet)continue;
                     float age=age(doll,partial);
@@ -226,7 +237,13 @@ public final class TwoIArcanaRenderer {
             // The staff uses its own pixel atlas. Request it only after both
             // scene consumers have been fully ended, then finish it before AX.
             total+=renderStaffWeapons(pose,mc.renderBuffers().bufferSource(),time,partial,camera);
+            total+=PistonSwordFlightRenderer.render(pose,mc.renderBuffers().bufferSource(),SWORD_RIDERS,partial,camera);
             for(LivingEntity doll:CASTERS){
+                if(!doll.isRemoved()&&doll.level()==mc.level&&DollCombatAccess.state(doll).kind()==com.twoi.combatdoll.combat.WeaponKind.SWORD){
+                    float sceneAge=age(doll,partial);
+                    if(sceneAge>=0&&sceneAge<TwoIArcanaTimeline.DURATION)
+                        total+=PistonSwordScene.render(pose,mc.renderBuffers().bufferSource(),doll,sceneAge,time,partial,camera);
+                }
                 if(!doll.isRemoved()&&doll.level()==mc.level&&DollCombatAccess.state(doll).kind()==com.twoi.combatdoll.combat.WeaponKind.AXOLOTL){
                     float sceneAge=age(doll,partial);
                     if(sceneAge>=0&&sceneAge<TwoIArcanaTimeline.DURATION)

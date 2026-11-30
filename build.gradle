@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.107'
 }
 
-version = '1.21.1-1.3.4'
+version = '1.21.1-1.3.5'
 group = 'com.twoi.combatdoll'
 base { archivesName = '2i-Doll' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
@@ -139,6 +139,19 @@ tasks.named('jar') {
 // Both retired Lonya exports are archived outside the source sets. Explicitly
 // exclude stale incremental output from production and private regression JARs.
 tasks.withType(Jar).configureEach {
+    // Retired r40 import: guard against stale incremental output after source rollback.
+    exclude 'com/customdoll/piston/work/**'
+    exclude 'com/customdoll/piston/held/**'
+    exclude 'com/customdoll/piston/ink/**'
+    exclude 'assets/piston/textures/gui/**'
+    exclude 'assets/piston/textures/effect/**'
+    exclude 'assets/piston/SOURCE_LICENSE.txt'
+    exclude 'assets/piston/sounds/doll_love.ogg'
+    exclude 'assets/piston/sounds/doll_tease.ogg'
+    exclude 'assets/piston/sounds/huoshai_pat_*.ogg'
+    exclude 'data/piston/damage_type/**'
+    exclude 'data/piston/recipe/work_area.json'
+    exclude '**/PistonWork*Checks*.class'
     exclude 'com/customdoll/chuanshou/**'
     exclude 'assets/chuanshou/**'
     exclude 'data/chuanshou/**'

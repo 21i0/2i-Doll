@@ -35,7 +35,7 @@ public final class TwoIGrimoireCombat {
     public boolean armed(){return !weapon.isEmpty();}
     public ItemStack weapon(){return weapon;}
     public WeaponKind kind(){return kind;}
-    public Vec3 target(LivingEntity actor){return actor.position().add(targetDelta);}
+    public Vec3 target(LivingEntity actor){return (kind==WeaponKind.SWORD?sceneOrigin(actor):actor.position()).add(targetDelta);}
     public long start(){return start;}
     public Vec3 targetDelta(){return targetDelta;}
     public boolean charging(){return charging;}
@@ -68,7 +68,7 @@ public final class TwoIGrimoireCombat {
     public void synchronize(long serverStart,long serverNow,Vec3 delta,WeaponKind kind,boolean armed){
         start=serverStart<0?-1:com.twoi.combatdoll.client.ClientCombatClock.now()-(serverNow-serverStart);
         targetDelta=delta;this.kind=kind;
-        weapon=armed?new ItemStack(kind==WeaponKind.AXOLOTL?TwoICombatDollMod.AXOLOTL.get():kind==WeaponKind.BOOK?TwoICombatDollMod.BOOK.get():TwoICombatDollMod.STAFF.get()):ItemStack.EMPTY;
+        weapon=armed?new ItemStack(kind==WeaponKind.SWORD?TwoICombatDollMod.SWORD.get():kind==WeaponKind.AXOLOTL?TwoICombatDollMod.AXOLOTL.get():kind==WeaponKind.BOOK?TwoICombatDollMod.BOOK.get():TwoICombatDollMod.STAFF.get()):ItemStack.EMPTY;
     }
     public void synchronize(long start,Vec3 delta){this.start=start;targetDelta=delta;}
     public void synchronizeScene(boolean charging,int heldTicks,Vec3 origin,Vec3 anchor,Vec3 hole){
@@ -120,6 +120,10 @@ public final class TwoIGrimoireCombat {
     private void placeScene(LivingEntity actor){
         sceneOrigin=actor.position();Vec3 direction=targetDelta.multiply(1,0,1).normalize();
         if(direction.lengthSqr()<.1)direction=new Vec3(0,0,-1);
+        if(kind==WeaponKind.SWORD){
+            Vec3 ground=SwordImpact.ground(actor,sceneOrigin.add(direction.scale(Math.min(18,Math.max(8,targetDelta.horizontalDistance())))));
+            targetDelta=ground.subtract(sceneOrigin);stageAnchor=ground.add(0,18,0);blackHole=stageAnchor;return;
+        }
         stageAnchor=sceneOrigin.add(direction.scale(14)).add(0,18,0);blackHole=stageAnchor;
     }
     public boolean releaseCharge(ServerPlayer actor,ServerLevel level,ItemStack used){
@@ -177,7 +181,7 @@ public final class TwoIGrimoireCombat {
             if(actor instanceof DollCombatAccess&&Math.floorMod(CombatWorldData.get(level.getServer()).clock()+actor.getId(),10)==0)begin(actor,level,false);
             return;
         }
-        if(age>=(kind==WeaponKind.AXOLOTL?220:TwoIArcanaTimeline.DURATION)){end(actor);return;}
+        if(age>=(kind==WeaponKind.SWORD?SwordArcanaTimeline.DURATION:kind==WeaponKind.AXOLOTL?220:TwoIArcanaTimeline.DURATION)){end(actor);return;}
         if(actor instanceof PathfinderMob mob){mob.getNavigation().stop();mob.getLookControl().setLookAt(target(actor));mob.setDeltaMovement(0,mob.isNoGravity()?0:mob.getDeltaMovement().y,0);}
         if(kind==WeaponKind.STAFF&&age>=TwoIArcanaTimeline.CHARGE&&age<TwoIArcanaTimeline.FREEZE_END&&!Chronostasis.active(level.getServer()))Chronostasis.start(actor,(int)(TwoIArcanaTimeline.FREEZE_END-age));
         if(kind==WeaponKind.BOOK){
@@ -191,13 +195,18 @@ public final class TwoIGrimoireCombat {
         }else if(kind==WeaponKind.AXOLOTL){
             if(!axolotlRoared&&age>=98){axolotlRoared=true;level.playSound(null,actor.blockPosition(),TwoICombatDollMod.AXOLOTL_ROAR.get(),SoundSource.PLAYERS,2F,1);}
             if(!struck&&age>=160){struck=true;executeImpact(actor,owner,level);}
+        }else if(kind==WeaponKind.SWORD){
+            if(!struck&&age>=SwordArcanaTimeline.IMPACT){struck=true;executeImpact(actor,owner,level);SwordImpact.explode(actor,owner,level,target(actor));}
         }else if(!struck&&age>=TwoIArcanaTimeline.IMPACT){
             struck=true;executeImpact(actor,owner,level);
         }
     }
     private void executeImpact(LivingEntity actor,ServerPlayer owner,ServerLevel level){
-        var targets=level.getEntitiesOfClass(Mob.class,actor.getBoundingBox().inflate(28),m->eligible(m,owner)&&m.distanceToSqr(actor)<=28*28)
-                .stream().sorted(Comparator.comparingDouble(m->m.position().distanceToSqr(target(actor)))).limit(TwoIArcanaTimeline.MAX_TARGETS).toList();
+        int radius=kind==WeaponKind.SWORD?48:28,limit=kind==WeaponKind.SWORD?128:TwoIArcanaTimeline.MAX_TARGETS;
+        Vec3 center=kind==WeaponKind.SWORD?target(actor):actor.position();
+        var box=kind==WeaponKind.SWORD?net.minecraft.world.phys.AABB.ofSize(center,1,1,1):actor.getBoundingBox();
+        var targets=level.getEntitiesOfClass(Mob.class,box.inflate(radius),m->eligible(m,owner)&&m.distanceToSqr(center)<=radius*radius)
+                .stream().sorted(Comparator.comparingDouble(m->m.position().distanceToSqr(target(actor)))).limit(limit).toList();
         for(var mob:targets)AuraExecution.execute(owner,mob,weapon);
         level.playSound(null,actor.blockPosition(),kind==WeaponKind.AXOLOTL?TwoICombatDollMod.AXOLOTL_IMPACT.get():kind==WeaponKind.STAFF?TwoICombatDollMod.STAR_VERDICT.get():TwoICombatDollMod.IMPACT.get(),SoundSource.PLAYERS,1,1);
     }

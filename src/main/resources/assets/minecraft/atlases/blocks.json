@@ -91,6 +91,10 @@
     {
       "type": "single",
       "resource": "canmeng:entity/skin"
+    },
+    {
+      "type": "single",
+      "resource": "yemen:entity/skin"
     }
   ]
 }

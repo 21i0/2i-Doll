@@ -1,0 +1,10 @@
+{
+  "yemen_pat": {
+    "subtitle": "subtitles.yemen.yemen_pat",
+    "sounds": [
+      "yemen:yemen_pat_1",
+      "yemen:yemen_pat_2",
+      "yemen:yemen_pat_3"
+    ]
+  }
+}

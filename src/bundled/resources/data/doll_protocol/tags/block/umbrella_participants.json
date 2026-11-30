@@ -18,6 +18,7 @@
     "magua:magua_display",
     "shuangshi:shuangshi_display",
     "qiaotou:qiaotou_display",
-    "canmeng:canmeng_display"
+    "canmeng:canmeng_display",
+    "yemen:yemen_display"
   ]
 }

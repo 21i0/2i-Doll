@@ -23,6 +23,8 @@ public final class DollItem extends BlockItem {
  @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
   if (!DollOwnership.mayUse(player.getItemInHand(hand), player)) { DollOwnership.deny(player); return InteractionResultHolder.fail(player.getItemInHand(hand)); }
   if (!level.isClientSide) { DollOwnership.claim(player.getItemInHand(hand), player); DollUmbrellaProtocol.markUmbrellaParticipant(player.getItemInHand(hand)); }
+  if (!player.isShiftKeyDown() && com.twoi.combatdoll.compat.LegacyPistonDataRecovery.claim(player,player.getItemInHand(hand)))
+   return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand),level.isClientSide);
   if (player.isShiftKeyDown()) {
    if (!level.isClientSide && player instanceof net.minecraft.server.level.ServerPlayer sp) deploy(sp,hand);
    return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand),level.isClientSide);
@@ -32,6 +34,8 @@ public final class DollItem extends BlockItem {
  @Override public void appendHoverText(ItemStack s, TooltipContext ctx, java.util.List<Component> lines, TooltipFlag flags) {
   lines.add(Component.translatable("tooltip.piston.piston_doll").withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
   lines.add(Component.translatable("tooltip.piston.controls").withStyle(net.minecraft.ChatFormatting.GRAY));
+  if(com.twoi.combatdoll.compat.LegacyPistonDataRecovery.hasPending(s))
+   lines.add(Component.translatable("tooltip.piston.legacy_recovery").withStyle(net.minecraft.ChatFormatting.GOLD));
  }
  public static boolean deploy(net.minecraft.server.level.ServerPlayer player, InteractionHand hand) {
   ItemStack stack=player.getItemInHand(hand);

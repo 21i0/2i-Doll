@@ -1,0 +1,10 @@
+{
+  "block.yemen.yemen_display": "yemen",
+  "item.yemen.yemen_doll": "yemen",
+  "entity.yemen.yemen_doll": "yemen",
+  "tooltip.yemen.yemen_doll": "A little companion in your palm.",
+  "tooltip.yemen.controls": "Place on blocks. Click display to spin; sneak-click to retrieve. Fits helmet slot. Sneak-use in air to deploy. Click companion to pat; sneak-click to reclaim.",
+  "message.yemen.full": "Make room in your inventory first.",
+  "message.yemen.owner": "This doll belongs to another player.",
+  "subtitles.yemen.yemen_pat": "Doll chirps softly"
+}

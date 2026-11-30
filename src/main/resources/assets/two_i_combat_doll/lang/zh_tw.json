@@ -383,5 +383,12 @@
   "two_i_combat_doll.configuration.two_i": "2i 玩偶",
   "two_i_combat_doll.configuration.two_i.starfield_invitation": "星空庭院邀請",
   "msg.two_i_combat_doll.two_i.starfield_disabled": "星空庭院邀請已由伺服器關閉。",
-  "key.categories.two_i_combat_doll": "2i玩偶"
+  "key.categories.two_i_combat_doll": "2i玩偶",
+  "item.two_i_combat_doll.triune_sword": "三絕·歸墟",
+  "item.two_i_combat_doll.sword.tooltip": "右鍵喚起萬劍歸墟，冷卻十分鐘；潛行右鍵裝備至腳部，雙擊跳躍御劍，跳躍上升、潛行下降，鬆開移動鍵立即停住。丟給自己的活塞玩偶可讓它站劍飛行。",
+  "message.two_i_combat_doll.sword_flight_on": "御劍飛行已開啟 · 跳躍上升 / 潛行下降 · 雙擊跳躍收劍",
+  "message.two_i_combat_doll.sword_flight_off": "御劍飛行已關閉",
+  "message.two_i_combat_doll.sword_feet_occupied": "請先騰出腳部裝備欄。",
+  "item.two_i_combat_doll.triune_sword.tooltip": "右鍵發動萬劍歸墟，十分鐘冷卻。丟給自己的活塞玩偶後，它會站在劍上飛行。",
+  "item.two_i_combat_doll.triune_sword.flight": "潛行右鍵換裝至腳部。雙擊跳躍開關御劍；跳躍上升、潛行下降，鬆開移動鍵立即停住。"
 }

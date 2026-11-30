@@ -18,7 +18,7 @@ import net.neoforged.api.distmarker.OnlyIn;
 /** One plush-doll rig, standing as a companion or sitting as an animated item. */
 @OnlyIn(Dist.CLIENT)
 public final class DollRenderer extends MobRenderer<DollEntity, DollRenderer.Model> {
-    /** Standard 64x64 Steve skin UVs are deliberately identical in every form. */
+    /** Official three-pixel Alex skin UVs are identical in every doll form. */
     public static final ResourceLocation TEXTURE =
             ResourceLocation.fromNamespaceAndPath("chuanshuo", "textures/entity/skin.png");
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(
@@ -58,8 +58,8 @@ public final class DollRenderer extends MobRenderer<DollEntity, DollRenderer.Mod
     }
 
     /**
-     * Keep Steve's UV-sized cubes, not Steve's proportions or locomotion. Short
-     * plush limbs are scaled at the bones so future standard skins still fit;
+     * Use official three-pixel Alex arms with the existing short plush proportions.
+     * Wide replacement skins are repacked face by face by DollSkin;
      * sitting and standing share these exact bones and skin-layer transforms.
      */
     public static final class Model extends PlayerModel<DollEntity> {
@@ -76,12 +76,12 @@ public final class DollRenderer extends MobRenderer<DollEntity, DollRenderer.Mod
         private final ModelPart[] resetParts;
 
         public static LayerDefinition createLayer() {
-            return LayerDefinition.create(PlayerModel.createMesh(CubeDeformation.NONE, false), 64, 64);
+            return LayerDefinition.create(PlayerModel.createMesh(CubeDeformation.NONE, true), 64, 64);
         }
 
         public Model(ModelPart root) {
-            super(root, false);
-            // Dedicated doll pivots; only UV geometry is shared with Steve.
+            super(root, true);
+            // Dedicated doll pivots; UV geometry is shared with Alex.
             initialPivot(head, 0, NECK_Y, 0);
             initialPivot(body, 0, NECK_Y, 0);
             initialPivot(leftArm, 4.15F, NECK_Y + 1.4F, 0);
@@ -192,7 +192,7 @@ public final class DollRenderer extends MobRenderer<DollEntity, DollRenderer.Mod
             body.xScale = 0.875F;
             body.yScale = BODY_HEIGHT;
             body.zScale = 1.125F;
-            leftArm.xScale = rightArm.xScale = 0.75F * 3.0F / 4.0F;
+            leftArm.xScale = rightArm.xScale = 0.75F;
             leftArm.yScale = rightArm.yScale = 0.50F;
             leftArm.zScale = rightArm.zScale = 0.75F;
             leftLeg.xScale = rightLeg.xScale = 0.75F;
@@ -356,7 +356,7 @@ public final class DollRenderer extends MobRenderer<DollEntity, DollRenderer.Mod
             }
             var pose = new PoseStack();
             rightArm.translateAndRotate(pose);
-            var palm = new org.joml.Vector3f(-1/16F,10/16F,0).mulPosition(pose.last().pose());
+            var palm = new org.joml.Vector3f(-.5F/16F,10/16F,0).mulPosition(pose.last().pose());
             return new net.minecraft.world.phys.Vec3(palm.x,palm.y,palm.z);
         }
 

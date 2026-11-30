@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " W ",
+    "WSW",
+    " W "
+  ],
+  "key": {
+    "W": {
+      "item": "minecraft:white_wool"
+    },
+    "S": {
+      "item": "minecraft:brown_dye"
+    }
+  },
+  "result": {
+    "id": "yemen:yemen_doll",
+    "count": 1
+  }
+}

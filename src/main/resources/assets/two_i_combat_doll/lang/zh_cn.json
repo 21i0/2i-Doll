@@ -420,5 +420,12 @@
   "two_i_combat_doll.configuration.two_i": "2i 玩偶",
   "two_i_combat_doll.configuration.two_i.starfield_invitation": "星空庭院邀请",
   "msg.two_i_combat_doll.two_i.starfield_disabled": "星空庭院邀请已由服务器关闭。",
-  "key.categories.two_i_combat_doll": "2i玩偶"
+  "key.categories.two_i_combat_doll": "2i玩偶",
+  "item.two_i_combat_doll.triune_sword": "三绝·归墟",
+  "item.two_i_combat_doll.sword.tooltip": "右键唤起万剑归墟，冷却十分钟；潜行右键装备至脚部，双击跳跃御剑，跳跃上升、潜行下降，松开移动键立即停住。丢给自己的活塞玩偶可让它站剑飞行。",
+  "message.two_i_combat_doll.sword_flight_on": "御剑飞行已开启 · 跳跃上升 / 潜行下降 · 双击跳跃收剑",
+  "message.two_i_combat_doll.sword_flight_off": "御剑飞行已关闭",
+  "message.two_i_combat_doll.sword_feet_occupied": "请先腾出脚部装备栏。",
+  "item.two_i_combat_doll.triune_sword.tooltip": "右键发动万剑归墟，十分钟冷却。丢给自己的活塞玩偶后，它会站在剑上飞行。",
+  "item.two_i_combat_doll.triune_sword.flight": "潜行右键换装至脚部。双击跳跃开关御剑；跳跃上升、潜行下降，松开移动键立即停住。"
 }

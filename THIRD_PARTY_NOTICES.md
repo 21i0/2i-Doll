@@ -1,5 +1,47 @@
 # Asset licenses
 
+## Yemen companion and official slim-arm meshes (2026-11-11)
+
+The source-integrated `yemen` companion (耶梦的玩偶) retains its
+1.21.1-1.0.0 registry identity and author credit **2i学习**. Generated Java
+sources are MIT licensed; the source LICENSE is preserved at
+`assets/yemen/SOURCE_LICENSE.txt`. The source export, file hashes and original
+validation scope are recorded under `verification/yemen-slim-20261111/`.
+Owner-supplied skin and blink artwork retain the artwork terms below. Shared
+pat-response audio is retained as template material, not new character-specific
+recordings. No reference-video audio was imported.
+
+This integration retains the original PNG files and repacks Steve arm faces
+into official Alex UVs at resource reload. All bundled dolls and 2i use the
+official three-pixel arm and sleeve mesh with the existing plush proportions.
+Only the umbrella palm anchor follows the new arm center; skins, story, combat
+identity, ownership and legacy recovery behavior are retained.
+
+## Piston companion restored; r40 import retired (2026-11-10)
+
+At the project owner's request on the companion author's behalf, the r40 work,
+inventory, progression, equipment/held-item/display controls, GUI/ink assets and
+additional audio have been removed from the production source/resource sets.
+The original project companion implementation, skin, slim arms, blink, weather,
+Curios support and registry identity remain. The project's original sword mesh,
+sword-riding code, animations, effects and grayscale microtexture are retained.
+The reference video contributes no embedded pixels, models or audio.
+
+The prior supplied-permission notice, exact imported files and the complete
+before-image remain in `verification/piston-own-rollback-20261110/` and the
+earlier `verification/piston-sword-20261109/upstream/` evidence, outside the
+distributed resource sets. The supplied JAR was
+`huoshai-1.21.1-1.7.0-r40.jar` (SHA256
+`d0b589dcab077df88ba5f8857956c7933cb24e1369c00913a9e490fdacf9ba80`);
+it contained no embedded LICENSE. Historical permission is not presented as
+MIT licensing or relicensing of that work.
+
+The new one-way legacy-inventory recovery and inert old-save work-area registry
+placeholder are original compatibility code. They do not reactivate the retired
+work system. Raw historical progression/settings data remains on its carrier;
+the sword's distinct identity/cooldown data is unaffected. Existing audio credits
+below remain applicable to the retained shared effects.
+
 ## Canmeng companion integration (2026-11-04)
 
 The source-integrated `canmeng` companion retains its original
@@ -134,27 +176,29 @@ sources, review renders and previous rejected bakes remain under
 not use the CC0 photograph credited below; that source remains applicable to
 the separate crimson scene.
 
-## Cangsheng original sound credits
+## Cangsheng sound credits (current revision 3, 2026-11-11)
 
-`cangsheng_awaken.ogg`, `cangsheng_roar.ogg`, `cangsheng_impact.ogg` and
-`cangsheng_flute.ogg` are original deterministic synthesis under the project's
-MIT license. No source recording, external sample, video audio or paid asset is
-used. The roar is an original low guardian vocal pulse with chest resonance and
-finite throat excitation, not a recording of real axolotl behaviour.
+The `cangsheng_roar` SoundEvent now references the installed Minecraft Java
+Edition recording `minecraft:mob/warden/roar_2` (Mojang / Microsoft) through
+`sounds.json`, at pitch 1.15 and resource volume 0.45. No copy or transformed
+recording of this Minecraft asset is distributed in the mod JAR. This runtime
+cue is not our original recording and is not licensed as MIT or CC0.
+No reference-video audio is used, and no extra dependency is added.
 
-The current awaken and roar use
-`tools/synth/original-cangsheng-audio-v2.py`; their synthesis recipes, fixed
-seeds, listening WAVs and encoded-asset audit are retained in
-`verification/axolotl-20261027/audio-v2/audio-audit-v2.json`. Awaken combines a
-finite low body hit, stable low stone modes and a quiet pearlescent decay.
-The unchanged impact and flute retain `tools/synth/original-cangsheng-audio.py`
-and `verification/axolotl-20261027/audio/audio-audit.json`. The earlier four-cue
-OGGs, generator and original audit remain in that audio directory's
-`original-v1-history/` folder. Packaged credits are
-`assets/two_i_combat_doll/CANGSHENG_SOUND_CREDITS.txt`; the main
-`assets/two_i_combat_doll/SOUND_CREDITS.txt` points to the same provenance.
-This new original sound set does not alter or replace the separate Kenney CC0
-declaration credit above.
+`cangsheng_awaken.ogg` remains original deterministic synthesis, revision 2,
+using `tools/synth/original-cangsheng-audio-v2.py` and its original audit in
+`verification/axolotl-20261027/audio-v2/audio-audit-v2.json`.
+`cangsheng_impact.ogg` and `cangsheng_flute.ogg` remain original synthesis under
+the project license, with `tools/synth/original-cangsheng-audio.py` and original
+records in `verification/axolotl-20261027/audio/audio-audit.json`.
+
+The rejected revision-2 synthetic roar is absent from production assets but
+preserved in `verification/cangsheng-roar-20261111/before.zip` and frozen older
+candidates. A locally decoded Minecraft preview is verification material only;
+it is not included in releases or relicensed as our recording.
+Current packaged details: `assets/two_i_combat_doll/CANGSHENG_SOUND_CREDITS.txt`
+and `assets/two_i_combat_doll/SOUND_CREDITS.txt`. Kenney CC0 declaration credits
+above remain unchanged.
 
 ## Landscape stone microstructure (CC0)
 

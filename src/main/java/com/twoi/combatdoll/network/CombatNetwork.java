@@ -22,6 +22,7 @@ public final class CombatNetwork {
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar=event.registrar("4");
         com.twoi.combatdoll.duel.network.DuelNetwork.register(registrar);
+        com.twoi.combatdoll.network.SwordFlightNetwork.register(registrar);
         registrar.playToClient(Freeze.TYPE, Freeze.CODEC, (payload, context) -> context.enqueueWork(() ->
                 com.twoi.combatdoll.client.ClientTimeStop.receive(payload.active?payload.caster:null,payload.owner,payload.ticks)));
         registrar.playToClient(State.TYPE, State.CODEC, (payload, context) -> context.enqueueWork(() ->

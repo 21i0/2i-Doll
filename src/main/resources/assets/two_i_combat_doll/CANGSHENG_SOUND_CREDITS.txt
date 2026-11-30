@@ -1,27 +1,31 @@
-Cangsheng Axolotl audio — 2026-10-27
+Cangsheng Axolotl sound credits — 2026-11-11, revision 3
 
-All four cues are original deterministic mathematical synthesis for this project.
-No samples, recordings, reference-video audio or existing melody is imported.
-No paid assets or third-party recording licenses are involved.
-License: project LICENSE.
+Current cangsheng_roar SoundEvent:
+  Runtime reference: minecraft:mob/warden/roar_2
+  Source game: Minecraft Java Edition 1.21.1, Mojang / Microsoft.
+  Resource pitch: 1.15. Resource volume: 0.45.
+  The existing server trigger is unchanged (age 98, volume 2, pitch 1).
+  The reference plays the installed game's recording; this mod distributes
+  no copy or derivative recording of that Minecraft asset.
+  This cue is not our original recording and is not licensed as MIT or CC0.
+  No reference-video audio is used, no extra mod or download is required.
 
-Current awaken / roar revision 2:
+Unchanged cangsheng_awaken.ogg, revision 2:
+  Original deterministic synthesis, project LICENSE.
   tools/synth/original-cangsheng-audio-v2.py
   verification/axolotl-20261027/audio-v2/audio-audit-v2.json
-  cangsheng_awaken.ogg, cangsheng_roar.ogg
-  Awaken: finite low body hit, stable low stone modes and pearlescent decay.
-  Roar: low guardian vocal pulse, chest resonance and finite throat excitation.
 
-Unchanged impact / flute revision 1:
+Unchanged cangsheng_impact.ogg and cangsheng_flute.ogg, revision 1:
+  Original deterministic synthesis, project LICENSE.
   tools/synth/original-cangsheng-audio.py
   verification/axolotl-20261027/audio/audio-audit.json
-  cangsheng_impact.ogg, cangsheng_flute.ogg
-  Impact: finite low strike with stone/crystal resonance.
-  Flute: original gentle three-note air-column phrase.
 
-Old four-cue recordings, audit and generator remain in:
-  verification/axolotl-20261027/audio/original-v1-history/
-Fantasy guardian vocal design is not a claim about real axolotl sounds.
-Numeric headroom/spectrum audit is not subjective listening approval.
-The separate owner-selected B time_stop.ogg and its Kenney CC0 credits remain
-unchanged; see SOUND_CREDITS.txt.
+The rejected synthetic cangsheng_roar.ogg is removed from production assets.
+Its original bytes remain in verification/cangsheng-roar-20261111/before.zip
+and older frozen candidates. Historical generators must not be run to replace
+this runtime reference unintentionally.
+
+The local preview and cache inspection are verification material only and
+must not be bundled or uploaded as our recordings. Runtime/game mix listening
+remains to be checked. The separate Kenney CC0 time_stop cue is unchanged;
+see SOUND_CREDITS.txt.

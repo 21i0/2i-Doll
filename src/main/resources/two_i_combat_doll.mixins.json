@@ -16,7 +16,9 @@
     "TwoIArsRitualMixin",
     "TwoIArsJarMixin",
     "TwoIBeeEncaseMixin",
-    "TwoIAmberMixin"
+    "TwoIAmberMixin",
+    "PistonCombatMixin",
+    "SwordPlayerTravelMixin"
   ],
   "client": [
     "XiaoxiaoPoseMixin",
@@ -27,7 +29,8 @@
     "StarfieldClockAccessor",
     "CombatCloudMixin",
     "TwoIHeldDollMixin",
-    "TwoIPlayerArmMixin"
+    "TwoIPlayerArmMixin",
+    "PistonPoseMixin"
   ],
   "injectors": {
     "defaultRequire": 1

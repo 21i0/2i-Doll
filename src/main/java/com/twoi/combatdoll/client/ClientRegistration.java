@@ -17,7 +17,7 @@ public final class ClientRegistration {
         },TwoICombatDollMod.DOLL_ITEM.get());
         event.registerItem(new IClientItemExtensions(){
             @Override public net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer getCustomRenderer(){return ArcanaWeaponRenderer.get();}
-        },TwoICombatDollMod.BOOK.get(),TwoICombatDollMod.STAFF.get());
+        },TwoICombatDollMod.BOOK.get(),TwoICombatDollMod.STAFF.get(),TwoICombatDollMod.SWORD.get());
         event.registerItem(new IClientItemExtensions(){
             @Override public net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer getCustomRenderer(){return CangshengAxolotlItemRenderer.get();}
         },TwoICombatDollMod.AXOLOTL.get());

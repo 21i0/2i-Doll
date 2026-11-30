@@ -892,6 +892,51 @@ vec3 cangshengGround(vec3 at,vec3 ray){
     rock+=dust*deep*vec3(.15,.12,.20)*rupture;
     return mix(rock,vec3(.62,.57,.71),smoothstep(32.,102.,r)*.35);
 }
+// Sword covenant deliberately owns its material and storm. It never enters
+// the codex, astral-clock or axolotl branches below.
+vec3 swordGround(vec3 at,vec3 ray){
+    vec2 p=at.xz-Ground.xz;
+    vec2 broken=fracture(p*.32);
+    float split=1.-smoothstep(.013,.071,broken.x);
+    float lip=1.-smoothstep(.065,.15,broken.x);
+    float grit=fbm(p*2.8);
+    float plate=noise(p*.24+broken.y*19.);
+    vec3 stone=mix(vec3(.058,.067,.079),vec3(.145,.153,.158),plate);
+    stone*=.68+.32*grit;
+    stone=mix(stone,vec3(.009,.012,.018),split*.90);
+    stone+=lip*(1.-split)*vec3(.085,.082,.071);
+    float glow=split*(.32+.40*smoothstep(20.,65.,Age));
+    float pulse=step(144.,Age)*exp(-max(0.,Age-144.)*.10);
+    float range=length(p);
+    float wave=step(144.,Age)*exp(-pow((range-(Age-144.)*.68)/1.6,2.));
+    stone+=glow*vec3(.22,.135,.043)+pulse*split*vec3(.35,.22,.07);
+    stone+=wave*vec3(.29,.19,.06);
+    return mix(stone,vec3(.048,.066,.085),smoothstep(30.,100.,range)*.40);
+}
+vec3 swordSky(vec3 ray){
+    vec3 axis=normalize(Eye);
+    vec3 u=normalize(cross(axis,abs(axis.y)>.94?vec3(1.,0.,0.):vec3(0.,1.,0.)));
+    vec3 v=normalize(cross(u,axis));
+    float front=dot(ray,axis);
+    vec3 plane=ray*(length(Eye)/max(.09,front))-Eye;
+    vec2 p=vec2(dot(plane,u),dot(plane,v))/10.;
+    float r=length(p),a=atan(p.y,p.x);
+    float spin=Clock*.16;
+    vec2 spiral=vec2(a*1.7+r*1.9-spin,log(.22+r)*3.8+spin*.4);
+    float clouds=fbm(spiral);
+    float detail=noise(p*6.+clouds*3.);
+    vec3 storm=mix(vec3(.006,.013,.024),vec3(.095,.124,.146),clouds*.75+detail*.13);
+    float aperture=exp(-r*r*6.5)*step(.05,front);
+    storm*=1.-aperture*.95;
+    float open=smoothstep(8.,54.,Age)*(1.-smoothstep(166.,210.,Age));
+    float radius=.65*open;
+    float ring=exp(-abs(r-radius)*21.)*open*step(.05,front);
+    float lightning=pow(max(0.,sin(a*11.+clouds*7.+Clock*.4)),8.);
+    storm+=ring*(.42+.58*lightning)*vec3(.72,.46,.17);
+    float inner=exp(-r*r*18.)*smoothstep(90.,120.,Age)*step(.05,front);
+    storm+=inner*vec3(.50,.34,.14)*open;
+    return storm;
+}
 void main(){
     vec2 uv=texCoord;bool astral=Mode>.5;
     vec4 local=InvProjection*vec4(uv*2.-1.,1.,1.);
@@ -904,6 +949,22 @@ void main(){
     if(dot(surfaceNormal,ray)>0.)surfaceNormal=-surfaceNormal;
     float topFace=smoothstep(.55,.90,surfaceNormal.y);
     float opaque=1.-step(.999995,originalDepth);
+    if(Mode>2.5){
+        vec3 original=texture(DiffuseSampler,uv).rgb;
+        float reveal=clamp(Takeover*Domain,0.,1.);
+        if(TerrainPass>.5){
+            float extent=1.-smoothstep(70.,104.,length(surface.xz-Ground.xz));
+            float height=1.-smoothstep(8.,22.,abs(surface.y-Ground.y));
+            float mask=topFace*opaque*height*extent*reveal;
+            if(mask>.0001)original=mix(original,swordGround(surface,ray),mask);
+        }else{
+            float sky=smoothstep(.99996,.999995,originalDepth);
+            if(sky*reveal>.0001)original=mix(original,swordSky(ray),sky*reveal);
+            vec3 steel=original*vec3(.70,.79,.89);
+            original=mix(original,steel,reveal*.30*(1.-topFace*opaque));
+        }
+        fragColor=vec4(clamp(original,0.,1.),1.);return;
+    }
     if(Mode>1.5){
         vec3 original=texture(DiffuseSampler,uv).rgb;
         float reveal=clamp(Takeover*Domain,0.,1.);

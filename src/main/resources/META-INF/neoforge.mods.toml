@@ -4,7 +4,7 @@ license="MIT; adapted tail geometry: CC-BY-NC-SA-4.0"
 
 [[mods]]
 modId="two_i_combat_doll"
-version="1.21.1-1.3.4"
+version="1.21.1-1.3.5"
 displayName="2i Doll"
 authors="2i学习"
 description='''独立的战斗玩偶模组。完整内置当前 1.21.1 玩偶的源码和资源，保留原注册身份、专属皮肤和动画；无需额外安装单独玩偶模组。2i、龙幻与萧萧各有独立演出；龙幻可与活塞进行真实回合对战。可选联动万象担架和无用之物。'''
@@ -569,6 +569,33 @@ versionRange="[21.1.219,)"
 ordering="NONE"
 side="BOTH"
 [[dependencies.canmeng]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+
+[[mixins]]
+config="yemen.mixins.json"
+[[mods]]
+modId="yemen"
+version="1.21.1-1.0.0"
+displayName="耶梦的玩偶"
+description="Source-integrated companion; preserves original registry identities."
+authors="2i学习"
+[[dependencies.yemen]]
+modId="curios"
+type="optional"
+versionRange="[9.5.1,)"
+ordering="AFTER"
+side="BOTH"
+[[dependencies.yemen]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.219,)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.yemen]]
 modId="minecraft"
 type="required"
 versionRange="[1.21.1]"

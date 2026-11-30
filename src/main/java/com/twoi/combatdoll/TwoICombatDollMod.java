@@ -32,6 +32,8 @@ public final class TwoICombatDollMod {
             ITEMS.register("boundary_grimoire",()->new com.twoi.combatdoll.item.ArcanaWeaponItem(com.twoi.combatdoll.combat.WeaponKind.BOOK));
     public static final net.neoforged.neoforge.registries.DeferredItem<com.twoi.combatdoll.item.ArcanaWeaponItem> STAFF=
             ITEMS.register("astral_edict",()->new com.twoi.combatdoll.item.ArcanaWeaponItem(com.twoi.combatdoll.combat.WeaponKind.STAFF));
+    public static final net.neoforged.neoforge.registries.DeferredItem<com.twoi.combatdoll.item.SwordWeaponItem> SWORD=
+            ITEMS.register("triune_sword",com.twoi.combatdoll.item.SwordWeaponItem::new);
     public static final DeferredHolder<net.minecraft.world.entity.EntityType<?>,net.minecraft.world.entity.EntityType<com.twoi.combatdoll.entity.CangshengAxolotlEntity>> AXOLOTL_ENTITY=
             ENTITIES.register("cangsheng_axolotl",()->net.minecraft.world.entity.EntityType.Builder.of(com.twoi.combatdoll.entity.CangshengAxolotlEntity::new,
                     net.minecraft.world.entity.MobCategory.CREATURE).sized(1.6F,1F).clientTrackingRange(16).noSummon().build("two_i_combat_doll:cangsheng_axolotl"));
@@ -55,7 +57,7 @@ public final class TwoICombatDollMod {
             e.put(AXOLOTL_ENTITY.get(),com.twoi.combatdoll.entity.CangshengAxolotlEntity.attributes().build());
         });
         bus.addListener((net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent e)->{
-            if(e.getTabKey().equals(net.minecraft.world.item.CreativeModeTabs.TOOLS_AND_UTILITIES)){e.accept(DOLL_ITEM.get());e.accept(BOOK.get());e.accept(STAFF.get());e.accept(AXOLOTL.get());e.accept(AXOLOTL_FLUTE.get());}
+            if(e.getTabKey().equals(net.minecraft.world.item.CreativeModeTabs.TOOLS_AND_UTILITIES)){e.accept(DOLL_ITEM.get());e.accept(BOOK.get());e.accept(STAFF.get());e.accept(SWORD.get());e.accept(AXOLOTL.get());e.accept(AXOLOTL_FLUTE.get());}
         });
         bus.addListener(com.twoi.combatdoll.network.CombatNetwork::register);
         container.registerConfig(ModConfig.Type.CLIENT, TwoIVisualConfig.SPEC);

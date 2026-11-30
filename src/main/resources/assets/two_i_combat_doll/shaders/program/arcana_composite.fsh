@@ -14,6 +14,23 @@ in vec2 texCoord;
 out vec4 fragColor;
 const float PI=3.14159265359;
 void main(){
+    if(Mode>2.5){
+        vec2 focus=clamp(FocalPoint,vec2(.08),vec2(.92));
+        vec2 delta=texCoord-focus;
+        float impact=step(144.,Age)*exp(-max(0.,Age-144.)*.18)*Domain;
+        float forming=exp(-pow((Age-116.)/6.,2.))*Domain;
+        float before=smoothstep(134.,140.,Age)*(1.-step(144.,Age))*Domain;
+        // One readable contact recoil, rather than an incessant camera shake.
+        float zoom=(impact*.031+forming*.009);
+        vec3 scene=texture(DiffuseSampler,texCoord).rgb*.58;
+        scene+=texture(DiffuseSampler,clamp(texCoord-delta*zoom,vec2(.001),vec2(.999))).rgb*.27;
+        scene+=texture(DiffuseSampler,clamp(texCoord-delta*zoom*2.,vec2(.001),vec2(.999))).rgb*.15;
+        scene*=1.-before*.15;
+        scene=mix(scene,vec3(1.,.91,.70),impact*.24);
+        scene+=texture(BloomSampler,texCoord).rgb*(.40*Domain+.38*impact);
+        scene*=1.-smoothstep(.35,.85,length(texCoord-.5))*.18*Domain;
+        fragColor=vec4(clamp(scene,0.,1.),1.);return;
+    }
     if(Mode>1.5){
         vec2 focus=clamp(FocalPoint,vec2(.1),vec2(.9));
         vec2 delta=texCoord-focus;
